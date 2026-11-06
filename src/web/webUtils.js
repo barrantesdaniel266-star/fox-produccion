@@ -14,11 +14,12 @@ export const mapaEmbed = (dir, ciudad = "Bogotá, Colombia") =>
 export const mapaRuta = (dir, ciudad = "Bogotá, Colombia") =>
   `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${dir}, ${ciudad}`)}`;
 
-// Foto de apoyo según la categoría
+// Foto de apoyo según la categoría (para el detalle de producto sin foto propia)
 export const fotoCategoria = cat => {
   const c = String(cat || "").toLowerCase();
-  if (/poste|tubo|accesor|angulo|platina/.test(c)) return "/web/img/tubos.jpg";
-  if (/alambre|p[uú]as|concertina|guaya/.test(c)) return "/web/img/malla.jpg";
+  if (/poste|tubo|accesor/.test(c)) return "/web/img/tubos.jpg";
+  if (/eslabon|alambre|p[uú]as|concertina|cable|gavion/.test(c)) return "/web/img/malla.jpg";
+  if (/pvc/.test(c)) return "/web/img/hero-rollos.jpg";
   return "/web/img/rollos.jpg";
 };
 

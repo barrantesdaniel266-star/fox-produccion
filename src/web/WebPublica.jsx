@@ -5,11 +5,21 @@ import { money, telefonosWa, waLink, mapaEmbed, mapaRuta, fotoCategoria, DISP } 
 import "./web.css";
 
 const ROJO = "#E13E30";
-const CATS_BASE = [
-  { n: "Malla eslabonada", f: "/web/img/rollos.jpg" },
+// Grupos de productos (mismos nombres que el Inventario del sistema). `f` = foto del grupo;
+// sin foto se muestra una tarjeta de marca hasta que se agregue una.
+const GRUPOS = [
+  { n: "Malla Eslabonada", f: "/web/img/malla.jpg" },
   { n: "Malla PVC", f: "/web/img/hero-rollos.jpg" },
-  { n: "Postes y tubería", f: "/web/img/tubos.jpg" },
-  { n: "Alambres", f: "/web/img/malla.jpg" },
+  { n: "Malla Ondulada" },
+  { n: "Malla", f: "/web/img/rollos.jpg" },
+  { n: "Postes", f: "/web/img/tubos.jpg" },
+  { n: "Alambre" },
+  { n: "Alambre de Púas" },
+  { n: "Gaviones" },
+  { n: "Concertina" },
+  { n: "Cable" },
+  { n: "Tubos", f: "/web/img/tubos.jpg" },
+  { n: "Accesorios" },
 ];
 
 // Íconos de línea (sin dependencias)
@@ -106,16 +116,13 @@ export default function WebPublica() {
     return () => io.disconnect();
   });
 
-  // Categorías (reales si hay catálogo; base de Fox si aún no)
+  // Grupos fijos de Fox (con su conteo real); si hay productos en otra categoría, se agrega al final
   const categorias = useMemo(() => {
     const m = {};
     data.productos.forEach(p => { m[p.categoria] = (m[p.categoria] || 0) + 1; });
-    const reales = Object.entries(m).map(([n, c]) => ({ n, c, f: fotoCategoria(n) }));
-    // Siempre se muestran las líneas base de Fox; las que aún no tienen productos publicados llevan al chat
-    const norm = t => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-    const clave = t => norm(t).split(/[^a-z]+/).filter(w => w.length > 3).map(w => w.slice(0, 5));
-    const faltan = CATS_BASE.filter(b => !reales.some(r => clave(b.n).some(k => clave(r.n).includes(k))));
-    return [...reales, ...faltan.map(x => ({ ...x, c: 0 }))];
+    const base = GRUPOS.map(g => ({ ...g, c: m[g.n] || 0 }));
+    const extra = Object.keys(m).filter(n => !GRUPOS.some(g => g.n === n)).map(n => ({ n, c: m[n], f: fotoCategoria(n) }));
+    return [...base, ...extra];
   }, [data.productos]);
   const calibres = useMemo(() => [...new Set(data.productos.filter(p => cat === "Todas" || p.categoria === cat).map(p => p.calibre).filter(Boolean))].sort((a, b) => parseFloat(a) - parseFloat(b)), [data.productos, cat]);
 
@@ -231,10 +238,10 @@ export default function WebPublica() {
           <div className="rv"><span className="eyebrow">Productos</span><h2 className="h2">Todo para tu cerramiento</h2><p className="lead">Elige una categoría y mira lo que tenemos disponible ahora mismo.</p></div>
           <div className="cats">
             {categorias.map((c, i) => (
-              <button key={c.n} className="cat rv" style={{ transitionDelay: `${i * 60}ms` }} onClick={() => c.c ? irCatalogo(c.n) : setChat(true)}>
-                <img src={c.f} alt={c.n} loading="lazy" />
+              <button key={c.n} className={"cat rv" + (c.f ? "" : " nofoto")} style={{ transitionDelay: `${i * 60}ms` }} onClick={() => c.c ? irCatalogo(c.n) : setChat(true)}>
+                {c.f ? <img src={c.f} alt={c.n} loading="lazy" /> : <span className="nf" aria-hidden="true" />}
                 <span className="go"><Ico d={I.arrow} size={18} /></span>
-                <div className="t"><h3>{c.n}</h3><span className="c">{c.c ? `${c.c} producto${c.c > 1 ? "s" : ""}` : "Consulta con un asesor"}</span></div>
+                <div className="t"><h3>{c.n}</h3><span className="c">{c.c ? `${c.c} producto${c.c > 1 ? "s" : ""}` : "Cotiza con un asesor"}</span></div>
               </button>
             ))}
           </div>
@@ -248,9 +255,9 @@ export default function WebPublica() {
             <aside className="side">
               <div className="grp">
                 <h4>Categoría</h4>
-                {["Todas", ...categorias.filter(c => c.c).map(c => c.n)].map(n => (
+                {["Todas", ...categorias.map(c => c.n)].map(n => (
                   <button key={n} className={"opt" + (cat === n ? " on" : "")} onClick={() => { setCat(n); setCalibre(""); }}>
-                    <span>{n}</span><i>{n === "Todas" ? data.productos.length : (categorias.find(c => c.n === n)?.c || 0)}</i>
+                    <span style={n !== "Todas" && !categorias.find(c => c.n === n)?.c ? { color: "var(--mut)" } : null}>{n}</span><i>{n === "Todas" ? data.productos.length : (categorias.find(c => c.n === n)?.c || 0)}</i>
                   </button>
                 ))}
               </div>
