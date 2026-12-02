@@ -17,6 +17,12 @@
 - Pendiente: sistema de inventario/POS con descuento de stock, etiquetado por sede y recibo imprimible.
 - Si una tarea toca el POS, pagos o datos sensibles, avísame antes que las reglas de Firestore siguen abiertas.
 
+## Catálogo único de productos (regla de consistencia)
+- TODO producto, nombre visible, lista de opciones y campos vive en un solo bloque de `src/App.jsx`: `CATALOGO` + `ESQUEMA` (+ listas `OPC_*`). De ahí salen `PRODUCTOS` (órdenes), `PRODUCTOS_VENTA` (cotizaciones/remisiones), `MOV_PRODUCTOS` (movimientos), unidades e inventario (`invCat`, `CAT_UNIDAD`).
+- Para agregar un producto, cambiar un nombre o unas opciones se edita SOLO ese bloque; los formularios (`ItemFields`), la validación (`validarItem`/`faltaCampo`), las descripciones impresas (`descProducto`) y el stock derivado se adaptan solos. No escribas listas de productos/calibres/«if producto===...» sueltas en otros lugares.
+- La clave de categoría de inventario (`"Malla PVC"`) NO cambia (hay datos guardados): solo se cambia el nombre visible (`CAT_NOMBRE`/`catLabel`, `catNombre` en la web).
+- Las líneas de cotización/remisión armadas con el selector guardan `spec` (producto + campos) para poder editarlas; las remisiones guardan `pagos[]` (abonos con forma de pago) y `abono` = suma de pagos.
+
 ## Cómo trabajar (ahorro de tokens)
 - Antes de explorar el código, lee `graphify-out/GRAPH_REPORT.md` y usa `graphify query "..."` para ubicar funciones. No leas archivos completos si no hace falta; lee solo los fragmentos necesarios.
 - Haz ediciones puntuales, nunca reescribas archivos enteros.

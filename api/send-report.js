@@ -36,7 +36,7 @@ export default async function handler(req, res) {
           machineLabel:gv(it.machineLabel) })) };
     });
     orders.sort((a,b) => b.ts - a.ts);
-    const map = { eslabonada:'Malla Eslabonada', pvc:'Malla PVC', postes:'Postes', tubos:'Tubos' };
+    const map = { eslabonada:'Malla eslabonada', pvc:'Malla eslabonada recubierta en PVC', postes:'Poste galvanizado terminado', tubos:'Tubos' };
     const lp = id => map[id] || id;
     const st = { queue:'En Cola', active:'En Produccion', completed:'Completada' };
     const hdr = ['No.Orden','Cliente','Sede','Creado por','Estado','Creado','Completado',
