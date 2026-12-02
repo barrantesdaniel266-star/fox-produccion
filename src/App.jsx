@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { db, auth, googleProvider, microsoftProvider } from "./firebase.js";
 import {
   collection, doc, setDoc, updateDoc, deleteDoc,
-  onSnapshot, query, orderBy, runTransaction, getDoc,
+  onSnapshot, query, orderBy, runTransaction, getDoc, increment, arrayUnion,
 } from "firebase/firestore";
 import { signInWithPopup, signOut } from "firebase/auth";
 import logoUrl from "./assets/logo.png";
@@ -43,11 +43,7 @@ const MACHINES = [
   { id:"SL5", label:"SL-5", name:"Maquina 5", sede:"Santa Lucia" },
 ];
 
-const PRODUCTOS = [
-  { id:"eslabonada", label:"Malla Eslabonada", color:"#1d4ed8", bg:"#eff6ff" },
-  { id:"pvc",        label:"Malla PVC",        color:"#15803d", bg:"#f0fdf4" },
-  { id:"postes",     label:"Postes",           color:"#b45309", bg:"#fffbeb" },
-];
+// (PRODUCTOS, MOV_PRODUCTOS y las listas de opciones salen del CATÁLOGO ÚNICO, definido más abajo)
 
 const SEDES = ["Centro","Santa Lucia","La Granja"];
 
@@ -90,28 +86,118 @@ const normalizarDoc = d => (d&&d.subtotal!=null) ? {...d,...calcImpuestos(d.subt
 const REMISION_INICIAL = 3463;
 const COTIZACION_INICIAL = 1;
 
-const MOV_PRODUCTOS = [
-  { id:"eslabonada",  label:"Malla Eslabonada",  unidad:"m²",     conDesc:true },
-  { id:"pvc",         label:"Malla PVC",          unidad:"m²",     conDesc:true },
-  { id:"postes",      label:"Postes",             unidad:"unid",   conDesc:true },
-  { id:"tubos",       label:"Tubos",              unidad:"unid",   conDesc:true },
-  { id:"alambrepuas", label:"Alambre de Púas",    unidad:"rollos", conDesc:true },
-  { id:"gallinero",   label:"Malla Gallinero",    unidad:"unid",   conDesc:true  },
-  { id:"pajarito",    label:"Malla Pajarito",     unidad:"unid",   conDesc:true  },
-  { id:"concertina",  label:"Concertina",         unidad:"rollos", conDesc:true },
-  { id:"gaviones",    label:"Gaviones",           unidad:"unid",   conDesc:true  },
-];
+// (MOV_PRODUCTOS se deriva del CATÁLOGO ÚNICO)
 
-const ABERTURA_SIZES = ['1"','1 1/4"','1 1/2"','2"','2 1/4"','2 1/2"','3"'];
-// ── Formatos estándar para captura de productos (edítalos si falta alguno) ──
+// ═══ CATÁLOGO ÚNICO DE PRODUCTOS ═══════════════════════════
+// FUENTE ÚNICA DE VERDAD. Órdenes de producción, cotizaciones/remisiones, inventario,
+// movimientos y descripciones impresas leen TODO de aquí. Para agregar un producto,
+// cambiar un nombre o una lista de opciones se edita SOLO este bloque.
 const OPC_CALIBRE  = ["8","9","10","10.5","11","12","12.5","13","14","16"];
-const OPC_CALIBRE_POSTE = [...OPC_CALIBRE,"18"];                            // postes (incluye 18)
-const OPC_ABERTURA = ['1"','1 1/4"','1 1/2"','2"','2 1/4"','2 1/2"','3"'];
-const OPC_ALTO     = ["1.0","1.2","1.5","1.8","2.0","2.2","2.5","3.0"];   // metros (alto)
-const OPC_ANCHO    = ["5","10","15","20","25"];                             // metros (largo del rollo)
-const OPC_GROSOR   = ['1 1/2"','2"'];                                       // postes
-const OPC_LARGO    = ["2.0","2.3","2.5","3.0"];                             // metros (postes)
+const OPC_CALIBRE_POSTE = ["14","16","18"];                                  // postes galvanizados terminados
+const OPC_ABERTURA = ['1"','1 1/4"','1 1/2"','2"','2 1/4"','2 1/2"','3"'];   // hueco malla eslabonada
+const OPC_GROSOR   = ['1 1/2"','2"'];                                       // postes (pulgadas)
+const OPC_LARGO    = ["2.0","2.5","3.0"];                                   // metros (postes)
 const OPC_COLOR    = ["Verde","Negro","Blanco","Gris"];
+const OPC_CAL_ONDULADA = ["8","10.5","12.5"];
+const HUECOS_ONDULADA  = {"8":['3/4"','1/4"','1"','1 1/2"','2"'],"10.5":['1/2"','1"','1 1/2"','2"'],"12.5":['1/2"','1"','1 1/2"','2"']};
+const OPC_CAL_PUAS = ["12.5","14.5","16.5"];
+const ROLLOS_PUAS  = {"12.5":["400","300"],"14.5":["500","200","100"],"16.5":["400","200"]};   // metros por rollo
+const OPC_GAV_TIPO   = ["Manual","Maquinado"];
+const OPC_GAV_MEDIDA = ["2×1×1","1×1×1","2×1×0.50"];
+const OPC_GAV_CAL    = ["10.5","12.5"];
+const OPC_GAV_HUECO  = ["10x10","12x12"];
+const OPC_GAV_ACABADO = {Manual:["Neto","Externo recubierto en PVC"],Maquinado:["2.4 mm","2.6 mm"]};
+const unionOpc = obj => [...new Set(Object.values(obj).flat())];
+
+// Productos: nombre visible, categoría del INVENTARIO a la que pertenecen, unidad y colores.
+//  prod:true  -> se fabrica en máquinas (órdenes de producción)
+//  mov:true   -> se puede enviar entre sedes (movimientos)
+//  venta:true -> aparece en el selector de productos de cotizaciones/remisiones
+const CATALOGO = [
+  { id:"eslabonada",  label:"Malla eslabonada",                    inv:"Malla Eslabonada", unidad:"m²",       color:"#1d4ed8", bg:"#eff6ff", prod:true, mov:true, movUnidad:"m²",     venta:true },
+  { id:"pvc",         label:"Malla eslabonada recubierta en PVC",  inv:"Malla PVC",        unidad:"m²",       color:"#15803d", bg:"#f0fdf4", prod:true, mov:true, movUnidad:"m²",     venta:true },
+  { id:"ondulada",    label:"Malla ondulada",                      inv:"Malla Ondulada",   unidad:"m²",       color:"#0e7490", bg:"#ecfeff", venta:true },
+  { id:"postes",      label:"Poste galvanizado terminado",         inv:"Postes",           unidad:"unidades", color:"#b45309", bg:"#fffbeb", prod:true, mov:true, movUnidad:"unid",   venta:true },
+  { id:"alambrepuas", label:"Alambre de púas",                     inv:"Alambre de Púas",  unidad:"rollos",   color:"#7c3aed", bg:"#f5f3ff", mov:true, movUnidad:"rollos", venta:true },
+  { id:"gaviones",    label:"Gavión triple torsión",               inv:"Gaviones",         unidad:"unidades", color:"#be123c", bg:"#fff1f2", mov:true, movUnidad:"unid",   venta:true },
+  { id:"alambre",     label:"Alambre galvanizado",                 inv:"Alambre",          unidad:"kg",       color:"#475569", bg:"#f1f5f9", venta:true },
+  { id:"concertina",  label:"Concertina acero inoxidable",         inv:"Concertina",       unidad:"unidades", color:"#b91c1c", bg:"#fef2f2", mov:true, movUnidad:"rollos", venta:true },
+  { id:"tubos",       label:"Tubos",                               inv:"Tubos",            unidad:"unidades", color:"#64748b", bg:"#f1f5f9", mov:true, movUnidad:"unid" },
+  { id:"gallinero",   label:"Malla Gallinero",                     inv:"Malla",            unidad:"unidades", color:"#64748b", bg:"#f1f5f9", mov:true, movUnidad:"unid" },
+  { id:"pajarito",    label:"Malla Pajarito",                      inv:"Malla",            unidad:"unidades", color:"#64748b", bg:"#f1f5f9", mov:true, movUnidad:"unid" },
+];
+// Orden histórico del selector de movimientos (se conserva)
+const MOV_ORDEN = ["eslabonada","pvc","postes","tubos","alambrepuas","gallinero","pajarito","concertina","gaviones"];
+const PRODUCTOS = CATALOGO.filter(p=>p.prod);                                  // los que se fabrican (órdenes)
+const PRODUCTOS_VENTA = CATALOGO.filter(p=>p.venta);                           // los que se cotizan/remisionan
+const MOV_PRODUCTOS = MOV_ORDEN.map(id=>CATALOGO.find(p=>p.id===id)).map(p=>({id:p.id,label:p.label,unidad:p.movUnidad,conDesc:true}));
+const invCat = id => CATALOGO.find(p=>p.id===id)?.inv || "Otro";            // categoría de inventario del producto
+
+// Campos de cada producto (los MISMOS en órdenes, cotizaciones y remisiones).
+//  dims:true -> se mide en m² (ancho × alto). u = unidad corta. dep = campos que se limpian al cambiar este.
+//  t:"sel" lista con «Otro…», t:"txt" texto libre. req = obligatorio. opts(item) = opciones (pueden depender de otro campo).
+const ESQUEMA = {
+  eslabonada:{ dims:true, u:"m²", campos:[
+    {k:"abertura",label:"Hueco",t:"sel",opts:()=>OPC_ABERTURA,req:true},
+    {k:"calibre",label:"Calibre",t:"sel",num:true,opts:()=>OPC_CALIBRE,req:true}] },
+  pvc:{ dims:true, u:"m²", campos:[
+    {k:"abertura",label:"Hueco",t:"sel",opts:()=>OPC_ABERTURA,req:true},
+    {k:"calibre",label:"Calibre externo",t:"sel",num:true,opts:()=>OPC_CALIBRE,req:true},
+    {k:"color",label:"Color",t:"sel",opts:()=>OPC_COLOR,req:true}] },
+  ondulada:{ dims:true, u:"m²", dimLabels:["Largo","Alto"], campos:[
+    {k:"calibre",label:"Calibre",t:"sel",num:true,opts:()=>OPC_CAL_ONDULADA,req:true,dep:["abertura"]},
+    {k:"abertura",label:"Hueco",t:"sel",opts:it=>HUECOS_ONDULADA[numN(it.calibre)]||unionOpc(HUECOS_ONDULADA),req:true}] },
+  postes:{ dims:false, u:"un", campos:[
+    {k:"calibre",label:"Calibre",t:"sel",num:true,opts:()=>OPC_CALIBRE_POSTE,req:true},
+    {k:"grosor",label:"Pulgadas",t:"sel",opts:()=>OPC_GROSOR,req:true},
+    {k:"largo",label:"Largo (m)",t:"sel",num:true,unit:"m",opts:()=>OPC_LARGO,req:true}] },
+  alambrepuas:{ dims:false, u:"rollos", campos:[
+    {k:"calibre",label:"Calibre",t:"sel",num:true,opts:()=>OPC_CAL_PUAS,req:true,dep:["rollo"]},
+    {k:"rollo",label:"Rollo de (m)",t:"sel",num:true,unit:"m",opts:it=>ROLLOS_PUAS[numN(it.calibre)]||unionOpc(ROLLOS_PUAS),req:true}] },
+  gaviones:{ dims:false, u:"un", campos:[
+    {k:"tipo",label:"Tipo",t:"sel",opts:()=>OPC_GAV_TIPO,req:true,dep:["acabado"]},
+    {k:"medida",label:"Medida (m)",t:"sel",opts:()=>OPC_GAV_MEDIDA,req:true},
+    {k:"calibre",label:"Calibre",t:"sel",num:true,opts:()=>OPC_GAV_CAL,req:true},
+    {k:"abertura",label:"Hueco",t:"sel",opts:()=>OPC_GAV_HUECO,req:true},
+    {k:"acabado",label:"Acabado / referencia",t:"sel",opts:it=>OPC_GAV_ACABADO[it.tipo]||unionOpc(OPC_GAV_ACABADO)}] },
+  alambre:{ dims:false, u:"kg", campos:[
+    {k:"calibre",label:"Calibre (escríbelo)",t:"txt",req:true,placeholder:"Ej: 11, 12.5, 14"}] },
+  concertina:{ dims:false, u:"un", campos:[] },
+};
+// Campos que se limpian al cambiar de producto
+const CAMPOS_VACIOS = {abertura:"",calibre:"",calibreInterno:"",color:"",ancho:"",alto:"",grosor:"",largo:"",cantidad:"",rollo:"",medida:"",acabado:"",tipo:""};
+const esDims  = id => !!ESQUEMA[id]?.dims;                                    // ¿se vende por m²?
+const uCorta  = id => ESQUEMA[id]?.u || "un";                                 // m² / un / rollos / kg
+const cantItem = it => esDims(it.producto) ? (Number(it.metros)||Number(calcM2(it.ancho,it.alto))||0) : (Number(it.cantidad)||0);
+// Nombre que se imprime/guarda en cotizaciones y remisiones (igual para órdenes, cotizaciones y remisiones)
+const descProducto = it => {
+  const lb=labelProducto(it.producto);
+  const dm=(it.ancho&&it.alto)?`${it.ancho}×${it.alto} m`:"";
+  const cal=it.calibre?`Cal ${normDisp(it.calibre)}`:"";
+  const h=it.abertura?`H ${normDisp(it.abertura)}`:"";
+  switch(it.producto){
+    case "postes": return [lb,cal,it.grosor&&normDisp(it.grosor),it.largo&&`× ${it.largo} m`].filter(Boolean).join(" ");
+    case "alambrepuas": return [lb,cal,it.rollo&&`· Rollo ${it.rollo} m`].filter(Boolean).join(" ");
+    case "gaviones": return [`Gavión triple torsión ${String(it.tipo||"").toLowerCase()}`.trim(),it.medida,cal,h,it.acabado].filter(Boolean).join(" ");
+    case "ondulada": return [lb,cal,h,dm].filter(Boolean).join(" ");
+    case "alambre": return [lb,cal].filter(Boolean).join(" ");
+    case "concertina": return lb;
+    default: return [lb,cal,h,dm,it.color].filter(Boolean).join(" ");
+  }
+};
+// ¿Qué campo obligatorio falta? (null = completo). Mismo criterio en órdenes y ventas.
+const faltaCampo = (it,opc) => {
+  const e=ESQUEMA[it.producto]; if(!e) return null;
+  if(e.dims&&!opc?.sinDims&&(!it.ancho||!it.alto)) return "las dimensiones";
+  const f=e.campos.find(c=>c.req&&!String(it[c.k]==null?"":it[c.k]).trim());
+  return f?f.label.toLowerCase().replace(/ \(.*\)/,""):null;
+};
+// Opciones sugeridas por categoría de inventario (para el formulario de inventario)
+const opcionesCategoria = (cat,k) => {
+  const out=[];
+  CATALOGO.filter(p=>p.inv===cat).forEach(p=>(ESQUEMA[p.id]?.campos||[]).filter(c=>c.k===k&&c.opts).forEach(c=>out.push(...c.opts({}))));
+  return [...new Set(out)];
+};
 // Normaliza un valor para AGRUPAR (½→1/2, quita comillas/espacios, minúsculas) — une "2 1/2" y "2½"
 const normKey = v => String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
   .replace(/½/g,"1/2").replace(/¼/g,"1/4").replace(/¾/g,"3/4")
@@ -141,8 +227,8 @@ const timeAgo = ts => {
   const h=Math.floor(m/60); return h<24?`${h}h`:`${Math.floor(h/24)}d`;
 };
 const calcM2 = (ancho,alto) => { const v=parseFloat(ancho)*parseFloat(alto); return isNaN(v)||v<=0?"":v.toFixed(2); };
-const labelProducto = id => { const p=PRODUCTOS.find(x=>x.id===id); return p?p.label:id||""; };
-const infoProducto  = id => PRODUCTOS.find(x=>x.id===id)||{color:"#64748b",bg:"#f1f5f9",label:id};
+const labelProducto = id => { const p=CATALOGO.find(x=>x.id===id); return p?p.label:id||""; };
+const infoProducto  = id => CATALOGO.find(x=>x.id===id)||{color:"#64748b",bg:"#f1f5f9",label:id};
 
 // ¿La orden es de inventario/stock? (en esos casos se ignoran costo y precio de venta)
 const esStockCliente = cliente =>
@@ -179,22 +265,23 @@ function computeInventario(orders,remisiones,inventario){
     const sede=SEDES.includes(o.sede)?o.sede:"Centro";
     normalizeItems(o).forEach(it=>{
       if(it.status!=="completed") return;
-      const qty=it.producto==="postes"?(Number(it.cantidad)||0):(Number(it.metros)||(Number(it.ancho)*Number(it.alto))||0);
+      const qty=esDims(it.producto)?(Number(it.metros)||(Number(it.ancho)*Number(it.alto))||0):(Number(it.cantidad)||0);
       if(!qty) return;
-      const categoria=labelProducto(it.producto);
+      const categoria=invCat(it.producto);   // misma categoría que el inventario manual (no el nombre visible)
       const calibre=it.producto==="pvc"?normDisp(`${it.calibre||""}${it.calibreInterno?("/"+it.calibreInterno):""}`):normDisp(it.calibre||"");
-      const medida=it.producto==="postes"
-        ? [it.grosor&&(normDisp(it.grosor)+'"'),it.largo&&(normDisp(it.largo)+"m")].filter(Boolean).join(" · ")
+      const medida=!esDims(it.producto)
+        ? [it.grosor&&normDisp(it.grosor),it.largo&&(normDisp(it.largo)+"m")].filter(Boolean).join(" · ")
         : [it.abertura&&("Ab "+normDisp(it.abertura)),(it.ancho&&it.alto)&&(normDisp(it.ancho)+"×"+normDisp(it.alto)+"m")].filter(Boolean).join(" · ");
       const color=it.producto==="pvc"?normDisp(it.color||""):"";
-      const unidad=it.producto==="postes"?"un":"m²";
+      const unidad=esDims(it.producto)?"m²":"un";
       // Clave normalizada por número y fracción: une "2"/"2.0", "2 1/2"/"2½", etc.
+      // (PVC conserva la parte "/calibre interno" SOLO para no romper el stock de remisiones ya guardadas)
       const keyCal=it.producto==="pvc"?(numN(it.calibre)+"/"+numN(it.calibreInterno)):numN(it.calibre);
-      const keyMed=it.producto==="postes"
+      const keyMed=!esDims(it.producto)
         ? (fracN(it.grosor)+"|"+numN(it.largo))
         : (fracN(it.abertura)+"|"+numN(it.ancho)+"x"+numN(it.alto));
       const key=[it.producto,keyCal,keyMed,normKey(color)].join("|");
-      if(!der[key]) der[key]={id:"der_"+clienteId(key),derivado:true,skuKey:key,categoria,calibre,medida,color,unidad,producido:{},vendido:{},sinEntregar:0,paraStock:0};
+            if(!der[key]) der[key]={id:"der_"+clienteId(key),derivado:true,skuKey:key,categoria,calibre,medida,color,unidad,producido:{},vendido:{},sinEntregar:0,paraStock:0};
       const d=der[key];
       d.producido[sede]=(d.producido[sede]||0)+qty;
       if(isStock) d.paraStock+=qty; else d.sinEntregar+=qty;
@@ -312,20 +399,20 @@ const getMachineItem = (machineId, orders) => {
 const resumenItem = it => {
   if (!it||!it.producto) return "";
   const v=(val,label)=>val?`${label}${val}`:"";
-  const vn=(val,label)=>val?`${label}${val}`:"";
-  if (it.producto==="eslabonada"){
-    const parts=[it.metros&&`${it.metros}m²`,it.ancho&&it.alto&&`${it.ancho}×${it.alto}m`,v(it.abertura,"Ab:"),v(it.calibre,"Cal:")].filter(Boolean);
-    return parts.join(" | ");
+  if (esDims(it.producto)){
+    return [it.metros&&`${it.metros}m²`,it.ancho&&it.alto&&`${it.ancho}×${it.alto}m`,v(it.abertura,"H:"),v(it.calibre,"Cal:"),v(it.calibreInterno,"CalInt:"),it.color].filter(Boolean).join(" | ");
   }
-  if (it.producto==="pvc"){
-    const parts=[it.metros&&`${it.metros}m²`,it.ancho&&it.alto&&`${it.ancho}×${it.alto}m`,v(it.abertura,"Ab:"),v(it.calibre,"Cal:"),v(it.calibreInterno,"CalInt:"),it.color].filter(Boolean);
-    return parts.join(" | ");
-  }
-  if (it.producto==="postes"){
-    const parts=[v(it.calibre,"Cal:"),it.grosor&&`${it.grosor}"`,it.largo&&`${it.largo}m`,it.cantidad&&`${it.cantidad} un`].filter(Boolean);
-    return parts.join(" | ");
-  }
-  return "";
+  return [v(it.calibre,"Cal:"),it.tipo,it.medida,it.grosor,it.rollo&&`Rollo ${it.rollo}m`,it.largo&&`${it.largo}m`,v(it.abertura,"H:"),it.acabado,it.cantidad&&`${it.cantidad} ${uCorta(it.producto)}`].filter(Boolean).join(" | ");
+};
+// Lista [etiqueta, valor] de los datos de un producto (para detalle/ficha de orden)
+const detalleItem = it => {
+  const e=ESQUEMA[it.producto]; if(!e) return [];
+  const out=[];
+  if(e.dims) out.push(["M²",`${it.metros||calcM2(it.ancho,it.alto)} m²`],["Ancho",`${it.ancho}m`],["Alto",`${it.alto}m`]);
+  e.campos.forEach(c=>{ const val=it[c.k]; if(val!=null&&val!=="") out.push([c.label.replace(/ \(.*\)/,""),c.unit?`${val}${c.unit}`:val]); });
+  if(it.calibreInterno) out.push(["Cal. interno (orden antigua)",it.calibreInterno]);
+  if(!e.dims) out.push(["Cantidad",`${it.cantidad||0} ${e.u}`]);
+  return out;
 };
 
 const exportExcel = (rows,includeCost=false) => {
@@ -923,13 +1010,38 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
         id,tipo:d.tipo,numero,origen:d.origen||null,ordenRef:d.ordenRef||null,cotizacionRef:d.cotizacionRef||null,atendioNombre:d.atendioNombre||user.name,
         cliente:d.cliente||{},sede:d.sede||user.sede,items:d.items||[],
         subtotal:d.subtotal||0,iva:d.iva||{aplica:false,porc:0,valor:0},retefuente:d.retefuente||{aplica:false,porc:0,valor:0},reteica:d.reteica||{aplica:false,porc:0,valor:0},
-        total:d.total||0,abono:d.abono||0,saldo:d.saldo||0,
+        total:d.total||0,abono:d.abono||0,saldo:d.saldo||0,formaPago:d.formaPago||"",pagos:d.pagos||[],
         creadoPor:user.username,creadoPorNombre:user.name,timestamp:Date.now(),
       });
       // Marca la cotización como convertida (evita convertirla dos veces)
       if(d.cotizacionRef) await updateDoc(doc(db,"remisiones",d.cotizacionRef.id),{convertidaA:{id,numero,ts:Date.now()}});
     });
     return {numero,id};
+  };
+
+  // Editar una cotización existente (conserva número, fecha y creador). Las remisiones no se editan:
+  // mueven stock; su único cambio permitido es registrar abonos.
+  const updateDocumento=async(id,d)=>{
+    await withSave(async()=>{
+      await upsertCliente(d.cliente);
+      await updateDoc(doc(db,"remisiones",id),{
+        cliente:d.cliente||{},sede:d.sede||user.sede,items:d.items||[],
+        subtotal:d.subtotal||0,iva:d.iva||{aplica:false,porc:0,valor:0},retefuente:d.retefuente||{aplica:false,porc:0,valor:0},reteica:d.reteica||{aplica:false,porc:0,valor:0},
+        total:d.total||0,editadoPor:user.username,editadoPorNombre:user.name,editadoTs:Date.now(),
+      });
+    });
+    return {id};
+  };
+  // Abono posterior a una remisión: suma atómica (dos personas a la vez no se pisan) + historial de pagos
+  const registrarAbono=async(d,pago)=>{
+    await withSave(async()=>{
+      const previos=Array.isArray(d.pagos)&&d.pagos.length?[]:pagosDe(d);   // documento viejo: conserva su abono inicial en el historial
+      await updateDoc(doc(db,"remisiones",d.id),{
+        abono:increment(pago.valor),
+        saldo:Math.max(0,(Number(d.saldo)||0)-pago.valor),
+        pagos:arrayUnion(...previos,pago),
+      });
+    });
   };
 
   // Pasar una orden terminada (no comprada) al inventario/stock
@@ -1042,7 +1154,9 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
         {tab==="ventas"&&<VentasTab remisiones={remisiones} user={user} canProd={canProd}
           onNueva={tipo=>canProd&&setModal({t:"nuevaVenta",tipo})}
           onConvertir={d=>canProd&&setModal({t:"nuevaVenta",tipo:"remision",desde:d})}
-          onImprimir={doc=>setModal({t:"verDoc",doc})}/>}
+          onImprimir={doc=>setModal({t:"verDoc",doc})}
+          onEditar={d=>canProd&&setModal({t:"nuevaVenta",tipo:"cotizacion",editar:d})}
+          onAbono={d=>canProd&&setModal({t:"abono",doc:d})}/>}
         {tab==="clientes"&&<ClientesTab clientes={clientes} remisiones={remisiones} orders={orders} isG={isG} canProd={canProd}
           onVer={c=>setModal({t:"clienteDetalle",cli:c})}
           onEditar={canProd?(c=>setModal({t:"cliente",cli:c})):null}
@@ -1078,7 +1192,8 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
       {modal?.t==="invEditar" &&<ProductoModal inventario={inventario} prod={modal.prod} isG={isG} onClose={()=>setModal(null)} onSave={d=>editProducto(modal.prod.id,d)}/>}
       {modal?.t==="invMov"    &&<MovInventarioModal prod={modal.prod} tipo={modal.tipo} onClose={()=>setModal(null)} onSave={moverInventario}/>}
       {modal?.t==="invKardex" &&<KardexModal prod={modal.prod} onClose={()=>setModal(null)}/>}
-      {modal?.t==="nuevaVenta"&&<NuevaVentaModal tipo={modal.tipo} desde={modal.desde} user={user} inventario={inventario} orders={orders} remisiones={remisiones} clientes={clientes} onClose={()=>setModal(null)} onCreate={createDocumento} onDone={doc=>setModal({t:"verDoc",doc})}/>}
+      {modal?.t==="nuevaVenta"&&<NuevaVentaModal tipo={modal.tipo} desde={modal.desde} editar={modal.editar} user={user} inventario={inventario} orders={orders} remisiones={remisiones} clientes={clientes} onClose={()=>setModal(null)} onCreate={createDocumento} onUpdate={updateDocumento} onDone={doc=>setModal({t:"verDoc",doc})}/>}
+      {modal?.t==="abono"     &&<AbonoModal doc={remisiones.find(x=>x.id===modal.doc.id)||modal.doc} user={user} onClose={()=>setModal(null)} onSave={registrarAbono}/>}
       {modal?.t==="verDoc"    &&<VerDocumentoModal doc={modal.doc} onClose={()=>setModal(null)}/>}
       {modal?.t==="pasarInv"  &&<PasarInventarioModal order={modal.order} inventario={inventario} onClose={()=>setModal(null)} onSave={pasarOrdenAInventario}/>}
       {modal?.t==="cliente"   &&<ClienteModal cli={modal.cli} clientes={clientes} onClose={()=>setModal(null)} onSave={saveCliente}/>}
@@ -1909,60 +2024,59 @@ function SelectOpc({value,onChange,options,placeholder="Seleccionar...",num=fals
 }
 
 // ═══ CAMPOS POR TIPO DE PRODUCTO ═══════════════════════════
-function ItemFields({item,onChange}){
-  const set=(k,v)=>onChange({...item,[k]:v});
+function ItemFields({item,onChange,conCantidad=true}){
+  const e=ESQUEMA[item.producto]; if(!e) return null;
+  // Al cambiar un campo se limpian los que dependen de él (p. ej. calibre -> hueco / rollo)
+  const set=(k,v)=>{ const c=e.campos.find(x=>x.k===k); const dep={}; (c?.dep||[]).forEach(d=>{dep[d]="";}); onChange({...item,...dep,[k]:v}); };
   const metros=calcM2(item.ancho,item.alto);
-  if(item.producto==="eslabonada"||item.producto==="pvc"){
-    return(
-      <div style={{marginTop:8}}>
+  const dl=e.dimLabels||["Ancho / Largo del rollo","Alto"];
+  return(
+    <div style={{marginTop:8}}>
+      {e.dims&&(<>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:8}}>
-          <div><label style={{fontSize:14,color:"#94a3b8",display:"block",marginBottom:3}}>Ancho / Largo del rollo</label><NumInp value={item.ancho} onChange={v=>set("ancho",v)} placeholder="Ej: 10.00" unit="m"/></div>
-          <div><label style={{fontSize:14,color:"#94a3b8",display:"block",marginBottom:3}}>Alto</label><NumInp value={item.alto} onChange={v=>set("alto",v)} placeholder="Ej: 2.00" unit="m"/></div>
+          <div><label style={{fontSize:14,color:"#94a3b8",display:"block",marginBottom:3}}>{dl[0]}</label><NumInp value={item.ancho} onChange={v=>set("ancho",v)} placeholder="Ej: 10.00" unit="m"/></div>
+          <div><label style={{fontSize:14,color:"#94a3b8",display:"block",marginBottom:3}}>{dl[1]}</label><NumInp value={item.alto} onChange={v=>set("alto",v)} placeholder="Ej: 2.00" unit="m"/></div>
         </div>
         <div style={{background:metros?"#f0fdf4":"#f8fafc",border:`1.5px solid ${metros?"#86efac":"#e2e8f0"}`,borderRadius:8,padding:"8px 12px",display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
           <span style={{fontSize:14,color:"#64748b"}}>Metros cuadrados</span>
           <span style={{fontSize:16,fontWeight:900,color:metros?GREEN:"#94a3b8"}}>{metros?`${metros} m²`:"—"}</span>
         </div>
+      </>)}
+      {e.campos.length>0&&(
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
-          <Field label="Abertura *"><select style={{...inp,fontSize:14}} value={item.abertura||""} onChange={e=>set("abertura",e.target.value)}><option value="">Seleccionar...</option>{OPC_ABERTURA.map(a=><option key={a} value={a}>{a}</option>)}</select></Field>
-          <Field label="Calibre *"><SelectOpc value={item.calibre} onChange={v=>set("calibre",v)} options={OPC_CALIBRE} num placeholder="Calibre..."/></Field>
+          {e.campos.map(c=>{
+            const padre=e.campos.find(x=>(x.dep||[]).includes(c.k));   // campo del que depende este
+            return(
+              <Field key={c.k} label={c.label+(c.req?" *":"")}>
+                {c.t==="txt"
+                  ? <input style={{...inp,fontSize:14}} value={item[c.k]||""} onChange={ev=>set(c.k,ev.target.value)} placeholder={c.placeholder||""}/>
+                  : <SelectOpc key={`${item.producto}|${c.k}|${padre?item[padre.k]:""}`} value={item[c.k]||""} onChange={v=>set(c.k,v)} options={c.opts(item)} num={!!c.num} unit={c.unit||""} placeholder={`${c.label}...`}/>}
+              </Field>
+            );
+          })}
         </div>
-        {item.producto==="pvc"&&(
-          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
-            <Field label="Calibre interno *"><SelectOpc value={item.calibreInterno} onChange={v=>set("calibreInterno",v)} options={OPC_CALIBRE} num placeholder="Cal. interno..."/></Field>
-            <Field label="Color *"><SelectOpc value={item.color} onChange={v=>set("color",v)} options={OPC_COLOR} placeholder="Color..."/></Field>
-          </div>
-        )}
-      </div>
-    );
-  }
-  if(item.producto==="postes"){
-    return(
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr 1fr",gap:8,marginTop:8}}>
-        <Field label="Calibre *"><SelectOpc value={item.calibre} onChange={v=>set("calibre",v)} options={OPC_CALIBRE_POSTE} num placeholder="Calibre..."/></Field>
-        <Field label="Grosor *"><SelectOpc value={item.grosor} onChange={v=>set("grosor",v)} options={OPC_GROSOR} placeholder="Grosor..."/></Field>
-        <Field label="Largo (m) *"><SelectOpc value={item.largo} onChange={v=>set("largo",v)} options={OPC_LARGO} num unit="m" placeholder="Largo..."/></Field>
-        <Field label="Cantidad *"><NumInp value={item.cantidad||""} onChange={v=>set("cantidad",v)} placeholder="10" unit="un"/></Field>
-      </div>
-    );
-  }
-  return null;
+      )}
+      {!e.dims&&conCantidad&&(
+        <Field label="Cantidad *"><NumInp value={item.cantidad||""} onChange={v=>set("cantidad",v)} placeholder="10" unit={e.u}/></Field>
+      )}
+    </div>
+  );
 }
 
 // Campos de precio de venta (todos) y costo (solo gerencia). Ocultos en órdenes de inventario.
 function PriceFields({item,onChange,isG,guiaMin}){
   const set=(k,v)=>onChange({...item,[k]:v});
-  const esPostes=item.producto==="postes";
-  const m2=esPostes?"":calcM2(item.ancho,item.alto);
-  const unidad=esPostes?"unidad":"m²";
-  const cant=esPostes?(Number(item.cantidad)||0):(Number(m2)||0);
+  const dims=esDims(item.producto);
+  const m2=dims?calcM2(item.ancho,item.alto):"";
+  const unidad=dims?"m²":uCorta(item.producto);
+  const cant=dims?(Number(m2)||0):(Number(item.cantidad)||0);
   const pu=Number(item.precioVenta)||0;
   const total=cant*pu;
   const bajoMin=guiaMin>0&&pu>0&&pu<guiaMin;
   return(
     <div style={{marginTop:10,background:"#f8fafc",border:"1px solid #e2e8f0",borderRadius:10,padding:"10px 12px"}}>
       <div style={{fontSize:12,fontWeight:700,color:"#64748b",textTransform:"uppercase",letterSpacing:.4,marginBottom:8}}>Precio</div>
-      {!esPostes&&(
+      {dims&&(
         <div style={{display:"flex",justifyContent:"space-between",fontSize:13,color:"#64748b",marginBottom:6}}>
           <span>Metros cuadrados</span><span style={{fontWeight:800,color:m2?GREEN:"#94a3b8"}}>{m2?`${m2} m²`:"—"}</span>
         </div>
@@ -1985,10 +2099,9 @@ function PriceFields({item,onChange,isG,guiaMin}){
 function ItemCard({item,index,onUpdate,onRemove,canRemove,isG,esStock,inventario=[]}){
   const info=item.producto?infoProducto(item.producto):{color:"#64748b",bg:"#f8fafc"};
   // Guía de precio mínimo: menor precioMin del inventario en la misma categoría
-  const catDe={eslabonada:"Malla Eslabonada",pvc:"Malla PVC",postes:"Postes"};
   const guiaMin=(()=>{
     if(!item.producto) return 0;
-    const cat=catDe[item.producto];
+    const cat=invCat(item.producto);
     const precios=inventario.filter(p=>p.categoria===cat&&p.precioMin!==""&&p.precioMin!=null&&Number(p.precioMin)>0).map(p=>Number(p.precioMin));
     return precios.length?Math.min(...precios):0;
   })();
@@ -2000,7 +2113,7 @@ function ItemCard({item,index,onUpdate,onRemove,canRemove,isG,esStock,inventario
       </div>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginBottom:4}}>
         {PRODUCTOS.map(pr=>(
-          <div key={pr.id} onClick={()=>onUpdate({...item,producto:pr.id,abertura:"",calibre:"",calibreInterno:"",color:"",ancho:"",alto:"",grosor:"",largo:"",cantidad:""})}
+          <div key={pr.id} onClick={()=>onUpdate({...item,...CAMPOS_VACIOS,producto:pr.id})}
             style={{border:`2px solid ${item.producto===pr.id?pr.color:"#e2e8f0"}`,background:item.producto===pr.id?pr.bg:"#fff",borderRadius:8,padding:"7px 6px",textAlign:"center",cursor:"pointer",transition:"all .1s"}}>
             <div style={{fontWeight:700,color:item.producto===pr.id?pr.color:"#64748b",fontSize:14}}>{pr.label}</div>
           </div>
@@ -2014,15 +2127,9 @@ function ItemCard({item,index,onUpdate,onRemove,canRemove,isG,esStock,inventario
 
 function validarItem(it){
   if(!it.producto) return "Selecciona el tipo de producto";
-  if(it.producto==="eslabonada"||it.producto==="pvc"){
-    if(!it.ancho||!it.alto) return `Ingresa las dimensiones en ${labelProducto(it.producto)}`;
-    if(!it.abertura) return `Selecciona la abertura en ${labelProducto(it.producto)}`;
-    if(!it.calibre) return `Ingresa el calibre en ${labelProducto(it.producto)}`;
-    if(it.producto==="pvc"&&(!it.calibreInterno||!it.color)) return "Ingresa calibre interno y color en Malla PVC";
-  }
-  if(it.producto==="postes"){
-    if(!it.calibre||!it.grosor||!it.largo||!it.cantidad) return `Completa todos los campos en ${labelProducto(it.producto)}`;
-  }
+  const f=faltaCampo(it);
+  if(f) return `Ingresa ${f} en ${labelProducto(it.producto)}`;
+  if(!esDims(it.producto)&&!Number(it.cantidad)) return `Ingresa la cantidad en ${labelProducto(it.producto)}`;
   return null;
 }
 function enrichItem(it){
@@ -2031,7 +2138,7 @@ function enrichItem(it){
   const precioVenta = rest.precioVenta===""||rest.precioVenta==null ? "" : Number(rest.precioVenta);
   const costo       = rest.costo===""||rest.costo==null ? "" : Number(rest.costo);
   const base={...rest,precioVenta,costo,status:"queue",machineId:null,machineLabel:null,assignedAt:null,completedAt:null};
-  if(rest.producto==="eslabonada"||rest.producto==="pvc") return {...base,metros:calcM2(rest.ancho,rest.alto)};
+  if(esDims(rest.producto)) return {...base,metros:calcM2(rest.ancho,rest.alto)};
   return base;
 }
 const newEmptyItem=()=>({_key:Date.now()+Math.random(),producto:"",calibre:"",calibreInterno:"",color:"",ancho:"",alto:"",abertura:"",grosor:"",largo:"",cantidad:"",precioVenta:"",costo:""});
@@ -2445,13 +2552,7 @@ function CompleteItemModal({order,item,itemIndex,onClose,onComplete,onReturn}){
   const goReturn=async()=>{setReturning(true);await onReturn(order.orden,itemIndex);setReturning(false);onClose();};
 
   // Atributos del item para mostrar
-  const attrs=item.producto==="eslabonada"?[
-    {l:"Metros cuadrados",v:`${item.metros} m²`},{l:"Ancho",v:`${item.ancho}m`},{l:"Alto",v:`${item.alto}m`},{l:"Abertura",v:item.abertura},{l:"Calibre",v:item.calibre},
-  ]:item.producto==="pvc"?[
-    {l:"Metros cuadrados",v:`${item.metros} m²`},{l:"Ancho",v:`${item.ancho}m`},{l:"Alto",v:`${item.alto}m`},{l:"Abertura",v:item.abertura},{l:"Calibre",v:item.calibre},{l:"Cal.Interno",v:item.calibreInterno},{l:"Color",v:item.color},
-  ]:(item.producto==="postes")?[
-    {l:"Calibre",v:item.calibre},{l:"Grosor",v:`${item.grosor}"`},{l:"Largo",v:`${item.largo}m`},{l:"Cantidad",v:`${item.cantidad} unidades`},
-  ]:[];
+  const attrs=detalleItem(item).map(([l,v])=>({l,v}));
 
   const otherItems=allItems.filter((_,i)=>i!==itemIndex);
   const allDoneAfter=otherItems.every(it=>it.status==="completed");
@@ -2625,10 +2726,8 @@ function DetailModal({order,isG,onClose,onQuickEdit,onSetEntrega}){
           const info=infoProducto(it.producto);
           const itemS=ss[it.status]||{bg:"#f1f5f9",col:"#64748b",txt:it.status};
           const campos=[
-            ...(it.producto==="eslabonada"||it.producto==="pvc"?[["M²",`${it.metros} m²`],["Ancho",`${it.ancho}m`],["Alto",`${it.alto}m`],["Abertura",it.abertura],["Calibre",it.calibre]]:[]),
-            ...(it.producto==="pvc"?[["Cal.Int",it.calibreInterno],["Color",it.color]]:[]),
-            ...(it.producto==="postes"?[["Calibre",it.calibre],["Grosor",`${it.grosor}"`],["Largo",`${it.largo}m`],["Cantidad",`${it.cantidad} un`]]:[]),
-            ...(!esStock?[["Precio/"+(it.producto==="postes"?"u":"m²"),fmtMoney(it.precioVenta)],["Total ítem",fmtMoney((it.producto==="postes"?(Number(it.cantidad)||0):(Number(it.metros)||0))*(Number(it.precioVenta)||0))]]:[]),
+            ...detalleItem(it),
+            ...(!esStock?[["Precio/"+uCorta(it.producto),fmtMoney(it.precioVenta)],["Total ítem",fmtMoney(cantItem(it)*(Number(it.precioVenta)||0))]]:[]),
             ...(!esStock&&isG?[["Costo",fmtMoney(it.costo)]]:[]),
           ];
           return(
@@ -2680,11 +2779,14 @@ function DetailModal({order,isG,onClose,onQuickEdit,onSetEntrega}){
 // ═══ INVENTARIO ════════════════════════════════════════════
 const UNIDADES = ["rollos","m²","unidades","kg","metros","cajas"];
 const INV_CATEGORIAS = ["Malla Eslabonada","Malla PVC","Malla Ondulada","Malla","Postes","Alambre","Alambre de Púas","Gaviones","Concertina","Cable","Tubos","Accesorios","Otro"];
-const CAT_UNIDAD = {"Malla Eslabonada":"m²","Malla PVC":"m²","Malla Ondulada":"m²","Postes":"unidades","Alambre de Púas":"metros","Gaviones":"unidades","Concertina":"rollos","Cable":"metros","Tubos":"unidades","Otro":"unidades"};
+const CAT_UNIDAD = {"Cable":"metros","Accesorios":"unidades","Otro":"unidades",...Object.fromEntries(CATALOGO.map(p=>[p.inv,p.unidad]))};
+// Nombre visible de la categoría (la clave guardada en los productos no cambia)
+const CAT_NOMBRE = {"Malla PVC":"Malla eslabonada recubierta en PVC"};
+const catLabel = c => CAT_NOMBRE[c]||c;
 // Etiqueta rica del producto (categoría + calibre + medida + color); usa nombre como respaldo
 const invLabel = p => {
-  if(p.importadoExcel&&p.nombre) return p.nombre;
-  const parts=[p.categoria,p.calibre&&("Cal "+p.calibre),p.medida,p.color].filter(Boolean);
+  if((p.importadoExcel||(!p.calibre&&!p.medida&&!p.color))&&p.nombre) return p.nombre;   // el nombre manda si no hay campos sueltos
+  const parts=[catLabel(p.categoria),p.calibre&&("Cal "+p.calibre),p.medida,p.color].filter(Boolean);
   return parts.length?parts.join(" · "):(p.nombre||"Producto");
 };
 const ORIGEN_INFO = {
@@ -2748,7 +2850,7 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
       </div>
       <div style={{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap"}}>
         {cats.map(c=>(
-          <button key={c} onClick={()=>setCat(c)} style={{background:cat===c?"#1e293b":"#f8fafc",border:"1.5px solid",borderColor:cat===c?"#1e293b":"#e2e8f0",borderRadius:999,padding:"5px 14px",cursor:"pointer",fontSize:13,fontWeight:600,color:cat===c?"#fff":"#64748b"}}>{c}</button>
+          <button key={c} onClick={()=>setCat(c)} style={{background:cat===c?"#1e293b":"#f8fafc",border:"1.5px solid",borderColor:cat===c?"#1e293b":"#e2e8f0",borderRadius:999,padding:"5px 14px",cursor:"pointer",fontSize:13,fontWeight:600,color:cat===c?"#fff":"#64748b"}}>{catLabel(c)}</button>
         ))}
       </div>
 
@@ -2762,7 +2864,7 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
           <div key={categoria} style={{marginBottom:18}}>
             <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
               <div style={{width:4,height:16,background:RED,borderRadius:2}}/>
-              <h3 style={{margin:0,fontSize:15,fontWeight:800,color:"#334155"}}>{categoria}</h3>
+              <h3 style={{margin:0,fontSize:15,fontWeight:800,color:"#334155"}}>{catLabel(categoria)}</h3>
               <span style={{fontSize:13,color:"#94a3b8"}}>({rows.length})</span>
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(320px,1fr))",gap:10}}>
@@ -2866,11 +2968,11 @@ function ProductoModal({prod,inventario=[],isG,onClose,onSave}){
     <Modal title={editing?"Editar producto":"Nuevo producto de inventario"} onClose={onClose} maxWidth={520}>
       <Field label="Categoría">
         <select style={inp} value={categoria} onChange={e=>cambioCat(e.target.value)}>
-          {INV_CATEGORIAS.map(c=><option key={c} value={c}>{c}</option>)}
+          {INV_CATEGORIAS.map(c=><option key={c} value={c}>{catLabel(c)}</option>)}
         </select>
       </Field>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-        <Field label="Calibre"><Suggest value={calibre} onChange={v=>{setCalibre(v);setErr("");}} options={valOpts(mismaCat.map(p=>p.calibre))} placeholder="Ej: 10.5"/></Field>
+        <Field label="Calibre"><Suggest value={calibre} onChange={v=>{setCalibre(v);setErr("");}} options={valOpts([...mismaCat.map(p=>p.calibre),...opcionesCategoria(categoria,"calibre")])} placeholder="Ej: 10.5"/></Field>
         <Field label="Tamaño / medida"><Suggest value={medida} onChange={v=>{setMedida(v);setErr("");}} options={valOpts(mismaCat.map(p=>p.medida))} placeholder='Ej: 2.00×10m · 2½"'/></Field>
       </div>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
@@ -3036,8 +3138,9 @@ function buildDocHtml(doc){
     rete.aplica?`<tr><td class="tl">Retefuente (${rete.porc}%)</td><td class="r">- ${cop(rete.valor)}</td></tr>`:"",
     ica.aplica?`<tr><td class="tl">ReteICA (${ica.porc}%)</td><td class="r">- ${cop(ica.valor)}</td></tr>`:"",
     `<tr class="big"><td class="tl">TOTAL</td><td class="r">${cop(doc.total)}</td></tr>`,
-    esRem?`<tr><td class="tl">Abono</td><td class="r">${cop(doc.abono)}</td></tr>`:"",
-    esRem?`<tr><td class="tl">Saldo</td><td class="r">${cop(doc.saldo)}</td></tr>`:"",
+    ...(esRem?pagosDe(doc).map(p=>`<tr><td class="tl">Pago ${docFecha(p.ts)}${p.forma?` (${esc(p.forma)})`:""}</td><td class="r">${cop(p.valor)}</td></tr>`):[]),
+    esRem?`<tr><td class="tl">Abonado</td><td class="r">${cop(doc.abono)}</td></tr>`:"",
+    esRem?`<tr class="big"><td class="tl">${(Number(doc.saldo)||0)>0?"DEBE":"Saldo"}</td><td class="r">${cop(doc.saldo)}</td></tr>`:"",
   ].join("");
   const sedes=[sedeEmpresa(doc.sede)].map(s=>`<div style="font-size:10px"><b>${s.nombre}</b> · ${s.dir}<br>${s.tels}</div>`).join("");
   const footer=esRem
@@ -3103,8 +3206,9 @@ function buildTirillaHtml(doc){
     rete.aplica?`<div class="row"><span>Retefuente ${rete.porc}%</span><span>-${money(rete.valor)}</span></div>`:"",
     ica.aplica?`<div class="row"><span>ReteICA ${ica.porc}%</span><span>-${money(ica.valor)}</span></div>`:"",
     `<div class="row big"><span>TOTAL</span><span>${money(doc.total)}</span></div>`,
-    esRem?`<div class="row"><span>Abono</span><span>${money(doc.abono)}</span></div>`:"",
-    esRem?`<div class="row"><span>Saldo</span><span>${money(doc.saldo)}</span></div>`:"",
+    ...(esRem?pagosDe(doc).map(p=>`<div class="row"><span>Pago ${docFecha(p.ts)}${p.forma?` ${esc(p.forma)}`:""}</span><span>${money(p.valor)}</span></div>`):[]),
+    esRem?`<div class="row"><span>Abonado</span><span>${money(doc.abono)}</span></div>`:"",
+    esRem?`<div class="row big"><span>${(Number(doc.saldo)||0)>0?"DEBE":"Saldo"}</span><span>${money(doc.saldo)}</span></div>`:"",
   ].join("");
   const sedes=[sedeEmpresa(doc.sede)].map(s=>`<div class="sede">${s.nombre}<br>${s.dir}<br>${s.tels}</div>`).join("");
   const pie=esRem
@@ -3173,7 +3277,8 @@ function waDocLink(doc){
   if(!phone) return null;
   const lineas=(doc.items||[]).map(it=>`• ${it.cantidad||""} ${it.unidad||""} ${it.descripcion||""} — ${cop((Number(it.cantidad)||0)*(Number(it.valorUnit)||0))}`).join("\n");
   const titulo=doc.tipo==="remision"?"REMISIÓN":"COTIZACIÓN";
-  const txt=`*${EMPRESA.nombre}*\n${titulo} N° ${doc.numero||""}\n\n${lineas}\n\n*Total: ${cop(doc.total)}*\n\n${doc.tipo==="cotizacion"?"Cotización válida por 15 días. ":""}${EMPRESA.email}`;
+  const pagoTxt=doc.tipo==="remision"?`${(Number(doc.abono)||0)>0?`Abonado: ${cop(doc.abono)}${[...new Set(pagosDe(doc).map(p=>p.forma).filter(Boolean))].map(f=>` (${f})`).join("")}\n`:""}${(Number(doc.saldo)||0)>0?`*Debe: ${cop(doc.saldo)}*\n`:"*Pagada*\n"}\n`:"";
+  const txt=`*${EMPRESA.nombre}*\n${titulo} N° ${doc.numero||""}\n\n${lineas}\n\n*Total: ${cop(doc.total)}*\n${pagoTxt}\n${doc.tipo==="cotizacion"?"Cotización válida por 15 días. ":""}${EMPRESA.email}`;
   return `https://wa.me/${phone}?text=${encodeURIComponent(txt)}`;
 }
 function compartirWhatsApp(doc){
@@ -3188,7 +3293,7 @@ function mailtoDoc(doc){
   return `mailto:${c.email||""}?subject=${encodeURIComponent(titulo+" N° "+(doc.numero||"")+" - "+EMPRESA.nombre)}&body=${encodeURIComponent(body)}`;
 }
 
-function VentasTab({remisiones,user,canProd,onNueva,onConvertir,onImprimir}){
+function VentasTab({remisiones,user,canProd,onNueva,onConvertir,onImprimir,onEditar,onAbono}){
   const [q,setQ]=useState("");const [filtro,setFiltro]=useState("todas");
   const lista=[...remisiones]
     .filter(d=>filtro==="todas"||d.tipo===(filtro==="remisiones"?"remision":"cotizacion"))
@@ -3227,9 +3332,23 @@ function VentasTab({remisiones,user,canProd,onNueva,onConvertir,onImprimir}){
                   {!esRem&&d.convertidaA&&<span style={{background:"#f0fdf4",color:"#15803d",border:"1px solid #86efac",borderRadius:999,padding:"1px 8px",fontSize:11,fontWeight:700}}>Convertida → Remisión N° {d.convertidaA.numero}</span>}
                   <span style={{marginLeft:"auto",fontWeight:800,color:"#1e293b"}}>{cop(d.total)}</span>
                 </div>
-                <div style={{fontSize:12,color:"#94a3b8",marginBottom:8}}>{d.creadoPorNombre} · {fmtDate(d.timestamp)}{esRem&&d.saldo>0?` · Saldo ${cop(d.saldo)}`:""}</div>
+                <div style={{fontSize:12,color:"#94a3b8",marginBottom:esRem?4:8}}>{d.creadoPorNombre} · {fmtDate(d.timestamp)}{d.editadoTs?` · editada ${fmtDate(d.editadoTs)}${d.editadoPorNombre?` por ${d.editadoPorNombre}`:""}`:""}</div>
+                {esRem&&(()=>{
+                  const pg=pagosDe(d);
+                  const formas=[...new Set(pg.map(p=>p.forma).filter(Boolean))].join(" + ");
+                  return(
+                    <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginBottom:8,fontSize:12}}>
+                      {d.saldo>0
+                        ? <span style={{background:"#fef2f2",color:RED,border:"1px solid #fecaca",borderRadius:999,padding:"1px 9px",fontWeight:700}}>Debe {cop(d.saldo)}</span>
+                        : <span style={{background:"#f0fdf4",color:"#15803d",border:"1px solid #86efac",borderRadius:999,padding:"1px 9px",fontWeight:700}}>Pagada</span>}
+                      {(Number(d.abono)||0)>0&&<span style={{color:"#64748b"}}>Abonado {cop(d.abono)}{formas?` · ${formas}`:""}{pg.length>1?` (${pg.length} pagos)`:""}</span>}
+                    </div>
+                  );
+                })()}
                 <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                   <button onClick={()=>onImprimir(d)} style={{...btnS,padding:"5px 12px",fontSize:14,fontWeight:700}}>Ver / Imprimir</button>
+                  {!esRem&&canProd&&!d.convertidaA&&<button onClick={()=>onEditar(d)} style={{...btnS,padding:"5px 12px",fontSize:14,fontWeight:700}}>Editar</button>}
+                  {esRem&&canProd&&d.saldo>0&&<button onClick={()=>onAbono(d)} style={{cursor:"pointer",background:"#f0fdf4",border:"1px solid #86efac",borderRadius:8,padding:"5px 12px",color:"#15803d",fontSize:14,fontWeight:700}}>Registrar abono</button>}
                   {!esRem&&canProd&&!d.convertidaA&&<button onClick={()=>onConvertir(d)} style={{cursor:"pointer",background:"#fef2f2",border:`1px solid ${RED}`,borderRadius:8,padding:"5px 12px",color:RED,fontSize:14,fontWeight:700}}>Convertir en remisión</button>}
                   <button onClick={()=>compartirWhatsApp(d)} style={{cursor:"pointer",background:"#f0fdf4",border:"1px solid #86efac",borderRadius:8,padding:"5px 12px",color:"#15803d",fontSize:14,fontWeight:700}}>WhatsApp</button>
                   {d.cliente?.email&&<a href={mailtoDoc(d)} style={{textDecoration:"none",background:"#eff6ff",border:"1px solid #bfdbfe",borderRadius:8,padding:"5px 12px",color:"#1d4ed8",fontSize:14,fontWeight:700}}>Email</a>}
@@ -3243,25 +3362,44 @@ function VentasTab({remisiones,user,canProd,onNueva,onConvertir,onImprimir}){
   );
 }
 
-function NuevaVentaModal({tipo:tipoInit,desde=null,user,inventario,orders,remisiones=[],clientes,onClose,onCreate,onDone}){
-  // desde = cotización que se convierte en remisión (trae cliente, ítems, valores e impuestos)
-  const [tipo,setTipo]=useState(desde?"remision":(tipoInit||"remision"));
+const FORMAS_PAGO = ["Efectivo","Transferencia"];
+// Pagos de una remisión: el historial guardado, o (documentos viejos) el abono único inicial
+const pagosDe = d => Array.isArray(d?.pagos)&&d.pagos.length ? d.pagos
+  : ((Number(d?.abono)||0)>0 ? [{ts:d.timestamp,valor:Number(d.abono),forma:d.formaPago||"",inicial:true}] : []);
+// Línea guardada (cotización/remisión) -> ítem editable. Las líneas armadas con el selector de
+// productos guardan su `spec` (producto + campos) y se reabren con todos sus campos.
+const itemFromLine = (line,inventario=[]) => {
+  if(line.spec&&line.spec.producto){
+    const sp=line.spec;
+    const m2=Number(calcM2(sp.ancho,sp.alto))||0;
+    const manual=esDims(sp.producto)&&Math.abs((Number(line.cantidad)||0)-m2)<0.005 ? "" : line.cantidad;   // m² calculados: no se fijan como manuales
+    return {productoId:null,skuKey:null,...CAMPOS_VACIOS,...sp,descripcion:"",unidad:"",cantidad:manual,valorUnit:line.valorUnit};
+  }
+  const p=line.productoId?inventario.find(x=>x.id===line.productoId):inventario.find(x=>invLabel(x)===line.descripcion);
+  return {productoId:p?p.id:null,skuKey:line.skuKey||null,descripcion:line.descripcion,cantidad:line.cantidad,unidad:line.unidad||(p?p.unidad:""),valorUnit:line.valorUnit};
+};
+const lineaNueva = () => ({productoId:null,skuKey:null,...CAMPOS_VACIOS,producto:"",descripcion:"",unidad:"",valorUnit:""});
+
+function NuevaVentaModal({tipo:tipoInit,desde=null,editar=null,user,inventario,orders,remisiones=[],clientes,onClose,onCreate,onUpdate,onDone}){
+  // desde  = cotización que se convierte en remisión (trae cliente, ítems, valores e impuestos)
+  // editar = cotización existente que se corrige (conserva número, fecha y creador)
+  const base=editar||desde;
+  const [tipo,setTipo]=useState(editar?editar.tipo:(desde?"remision":(tipoInit||"remision")));
   const esRem=tipo==="remision";
   const [origen,setOrigen]=useState("stock");
   const [ordenRef,setOrdenRef]=useState(null);
   const [ordenVend,setOrdenVend]=useState(null); // vendedora de la orden de producción elegida
-  const [sede,setSede]=useState(desde?.sede||(user.sede==="Ambas Sedes"||!SEDES.includes(user.sede)?"Centro":user.sede));
-  const [cli,setCli]=useState(desde?{docTipo:"NIT",docNumero:"",nombre:"",telefono:"",email:"",direccion:"",...(desde.cliente||{})}:{docTipo:"NIT",docNumero:"",nombre:"",telefono:"",email:"",direccion:""});
-  // Cada ítem se enlaza al producto del inventario (por id o por nombre) para poder descontar stock
-  const [items,setItems]=useState(()=>desde&&(desde.items||[]).length
-    ? desde.items.map(it=>{
-        const p=it.productoId?inventario.find(x=>x.id===it.productoId):inventario.find(x=>invLabel(x)===it.descripcion);
-        return {productoId:p?p.id:null,skuKey:it.skuKey||null,descripcion:it.descripcion,cantidad:it.cantidad,unidad:it.unidad||(p?p.unidad:""),valorUnit:it.valorUnit};
-      })
-    : [{productoId:null,skuKey:null,descripcion:"",cantidad:"",unidad:"",valorUnit:""}]);
-  const [reteOn,setReteOn]=useState(!!desde?.retefuente?.aplica);const [retePorc,setRetePorc]=useState(String(desde?.retefuente?.aplica?desde.retefuente.porc:RETE_DEFAULT));
-  const [icaOn,setIcaOn]=useState(!!desde?.reteica?.aplica);const [icaPorc,setIcaPorc]=useState(String(desde?.reteica?.aplica?desde.reteica.porc:RETEICA_DEFAULT));
+  const [sede,setSede]=useState(base?.sede||(user.sede==="Ambas Sedes"||!SEDES.includes(user.sede)?"Centro":user.sede));
+  const [cli,setCli]=useState({docTipo:"NIT",docNumero:"",nombre:"",telefono:"",email:"",direccion:"",...(base?.cliente||{})});
+  // Cada ítem se enlaza al producto del inventario (por id o por nombre) para poder descontar stock,
+  // o se arma con el selector de productos (producto + sus campos)
+  const [items,setItems]=useState(()=>base&&(base.items||[]).length
+    ? base.items.map(it=>itemFromLine(it,inventario))
+    : (tipoInit==="cotizacion"?[lineaNueva()]:[]));
+  const [reteOn,setReteOn]=useState(!!base?.retefuente?.aplica);const [retePorc,setRetePorc]=useState(String(base?.retefuente?.aplica?base.retefuente.porc:RETE_DEFAULT));
+  const [icaOn,setIcaOn]=useState(!!base?.reteica?.aplica);const [icaPorc,setIcaPorc]=useState(String(base?.reteica?.aplica?base.reteica.porc:RETEICA_DEFAULT));
   const [abono,setAbono]=useState("");
+  const [formaPago,setFormaPago]=useState("");
   const [qOrden,setQOrden]=useState("");
   const [loading,setLoading]=useState(false);const [err,setErr]=useState("");
 
@@ -3272,7 +3410,7 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,user,inventario,orders,remisi
                      : it.skuKey ? stockData.all.find(p=>p.skuKey===it.skuKey) : null;
 
   const setItem=(i,k,v)=>setItems(p=>p.map((x,idx)=>idx===i?{...x,[k]:v}:x));
-  const addItem=()=>setItems(p=>[...p,{productoId:null,skuKey:null,descripcion:"",cantidad:"",unidad:"",valorUnit:""}]);
+  const addProducto=()=>setItems(p=>[...p,lineaNueva()]);
   const rmItem=i=>setItems(p=>p.filter((_,idx)=>idx!==i));
 
   // Enlaza el cliente por NOMBRE (o alias) y trae toda su data guardada
@@ -3301,22 +3439,16 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,user,inventario,orders,remisi
     setOrdenRef(o.orden);setOrdenVend(o.vendedoraName||null);
     const found=findClienteByNombre(clientes,o.cliente);
     setCli(c=>found?{docTipo:found.docTipo||"NIT",docNumero:found.docNumero||"",nombre:o.cliente||c.nombre,telefono:found.telefono||"",email:found.email||"",direccion:found.direccion||""}:{...c,nombre:o.cliente||c.nombre});
-    const its=normalizeItems(o).map(it=>{
-      const cant=Number(it.metros||it.cantidad||0);
-      const pv=Number(it.precioVenta||0);
-      // precioVenta ya es por m² / por unidad -> se usa directo como valor unitario
-      const unit=pv;
-      return {productoId:null,skuKey:null,descripcion:sinCeroMetros(`${labelProducto(it.producto)} — ${resumenItem(it)}`),cantidad:it.metros||it.cantidad||"",unidad:it.producto==="postes"?"unidades":"m²",valorUnit:unit||""};
-    });
-    setItems(its.length?its:[{productoId:null,skuKey:null,descripcion:"",cantidad:"",unidad:"",valorUnit:""}]);
+    // Mismos campos que la orden (el selector de productos los muestra y se pueden ajustar).
+    // precioVenta ya es por m² / por unidad -> se usa directo como valor unitario
+    const its=normalizeItems(o).map(it=>({
+      productoId:null,skuKey:null,...CAMPOS_VACIOS,
+      producto:it.producto,calibre:it.calibre||"",abertura:it.abertura||"",color:it.color||"",ancho:it.ancho||"",alto:it.alto||"",
+      grosor:it.grosor||"",largo:it.largo||"",rollo:it.rollo||"",medida:it.medida||"",acabado:it.acabado||"",tipo:it.tipo||"",
+      cantidad:esDims(it.producto)?"":(it.cantidad||""),descripcion:"",unidad:"",valorUnit:Number(it.precioVenta||0)||"",
+    }));
+    setItems(its.length?its:[lineaNueva()]);
     setQOrden("");
-  };
-  // Elegir del stock unificado: "m:<id>" catálogo, "d:<skuKey>" producción
-  const pickStock=(i,val)=>{
-    let productoId=null,skuKey=null,p=null;
-    if(val.startsWith("m:")){ productoId=val.slice(2); p=stockData.all.find(x=>x.id===productoId); }
-    else if(val.startsWith("d:")){ skuKey=val.slice(2); p=stockData.all.find(x=>x.skuKey===skuKey); }
-    setItems(prev=>prev.map((x,idx)=>idx===i?{...x,productoId,skuKey,descripcion:p?invLabel(p):x.descripcion,unidad:p?p.unidad:x.unidad}:x));
   };
   // Buscador de stock: escribe calibre/medida y agrega el producto como ítem
   const [stockQ,setStockQ]=useState("");
@@ -3329,42 +3461,51 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,user,inventario,orders,remisi
     setStockQ("");
   };
 
-  // Cotización: buscar en el catálogo del Excel y armar malla a medida (como en una orden)
+  // Buscar en el catálogo del inventario (con precio mínimo) y agregar la línea
   const [catQ,setCatQ]=useState("");
-  // Fuente del catálogo: el inventario real (con precio mínimo)
   const catSource=inventario.map(p=>({n:invLabel(p),u:p.unidad,pm:(p.precioMin===""||p.precioMin==null)?null:Number(p.precioMin)}));
   const catFiltrado=catQ.trim()?catSource.filter(p=>p.n.toLowerCase().includes(catQ.toLowerCase())).slice(0,25):[];
   const addCatalog=p=>{
-    setItems(prev=>[...prev,{productoId:null,skuKey:null,descripcion:p.n,unidad:p.u,cantidad:"",valorUnit:p.pm||""}]);
+    setItems(prev=>[...prev.filter(x=>x.producto!==""||x.descripcion||x.productoId||x.skuKey),{productoId:null,skuKey:null,descripcion:p.n,unidad:p.u,cantidad:"",valorUnit:p.pm||""}]);
     setCatQ("");
   };
-  const addMalla=()=>setItems(prev=>[...prev,{productoId:null,skuKey:null,producto:"eslabonada",calibre:"",abertura:"",calibreInterno:"",color:"",ancho:"",alto:"",cantidad:"",valorUnit:""}]);
-  // Cantidad efectiva: para malla eslabonada/pvc usa los m² calculados si no hay cantidad manual
-  const effCant=it=> (it.producto&&it.producto!=="postes") ? (Number(it.cantidad)||Number(calcM2(it.ancho,it.alto))||0) : (Number(it.cantidad)||0);
-  const descMalla=it=> it.producto==="postes"
-    ? `Poste${it.calibre?` Cal ${it.calibre}`:""}${it.grosor?` ${it.grosor}"`:""}${it.largo?` × ${it.largo} m`:""}`.trim()
-    : `${labelProducto(it.producto)}${it.calibre?` Cal ${it.calibre}`:""}${it.calibreInterno?`/${it.calibreInterno}`:""}${it.abertura?` ${it.abertura}`:""}${(it.ancho&&it.alto)?` ${it.ancho}×${it.alto}m`:""}${it.color?` ${it.color}`:""}`.trim();
+  // Línea armada con el selector (producto + campos). «libre» = descripción escrita a mano.
+  const esEst=it=>typeof it.producto==="string";
+  const conEsquema=it=>esEst(it)&&!!ESQUEMA[it.producto];
+  // Cantidad efectiva: para productos por m² usa los m² calculados si no hay cantidad manual
+  const effCant=it=> conEsquema(it)&&esDims(it.producto) ? (Number(it.cantidad)||Number(calcM2(it.ancho,it.alto))||0) : (Number(it.cantidad)||0);
   const lineFromItem=it=>{
-    if(it.producto){
-      const uni=it.producto==="postes"?"un":"m²";
+    if(conEsquema(it)){
       const cant=effCant(it);
-      return {productoId:null,skuKey:null,descripcion:sinCeroMetros(descMalla(it)),cantidad:cant,unidad:uni,valorUnit:Number(it.valorUnit)||0,valorTotal:cant*(Number(it.valorUnit)||0)};
+      const spec={};
+      ["producto","calibre","abertura","color","ancho","alto","grosor","largo","rollo","medida","acabado","tipo"].forEach(k=>{ if(it[k]!==""&&it[k]!=null) spec[k]=it[k]; });
+      return {productoId:null,skuKey:null,descripcion:sinCeroMetros(descProducto(it)),cantidad:cant,unidad:ESQUEMA[it.producto].u,valorUnit:Number(it.valorUnit)||0,valorTotal:cant*(Number(it.valorUnit)||0),spec};
     }
     return {productoId:it.productoId||null,skuKey:it.skuKey||null,descripcion:it.descripcion,cantidad:Number(it.cantidad)||0,unidad:it.unidad||"",valorUnit:Number(it.valorUnit)||0,valorTotal:(Number(it.cantidad)||0)*(Number(it.valorUnit)||0)};
   };
 
-  const subtotal=items.reduce((a,it)=>a+effCant(it)*(Number(it.valorUnit)||0),0);
+  // Líneas que cuentan: en una remisión desde stock solo las enlazadas al stock (las demás quedan ocultas)
+  const visible=it=>!(esRem&&origen==="stock")||!!(it.productoId||it.skuKey||desde);
+  const vis=items.filter(visible);
+  const subtotal=vis.reduce((a,it)=>a+effCant(it)*(Number(it.valorUnit)||0),0);
   const abonoVal=Math.max(0,Number(abono)||0);
   const imp=calcImpuestos(subtotal,{aplica:reteOn,porc:retePorc},{aplica:icaOn,porc:icaPorc},abonoVal,esRem);
   const {total,saldo}=imp;
 
   const submit=async()=>{
     if(!cli.nombre.trim()){setErr("Ingresa el nombre del cliente");return;}
-    if(desde){
-      const act=remisiones.find(x=>x.id===desde.id);
-      if(act?.convertidaA){setErr(`Esta cotización ya fue convertida en la remisión N° ${act.convertidaA.numero}`);return;}
+    if(desde||editar){
+      const act=remisiones.find(x=>x.id===base.id);
+      if(act?.convertidaA){setErr(`Esta cotización ya fue convertida en la remisión N° ${act.convertidaA.numero}${editar?" y ya no se puede editar":""}`);return;}
     }
-    const its=items.filter(it=> it.producto ? effCant(it)>0 : (it.descripcion&&Number(it.cantidad)>0));
+    // Productos del selector: deben tener todos sus campos y cantidad
+    for(const it of vis){
+      if(!conEsquema(it)) continue;
+      const f=faltaCampo(it,{sinDims:true});
+      if(f){setErr(`Completa ${f} en ${labelProducto(it.producto)}`);return;}
+      if(effCant(it)<=0){setErr(`Ingresa la cantidad (o las dimensiones) en ${labelProducto(it.producto)}`);return;}
+    }
+    const its=vis.filter(it=> conEsquema(it) ? effCant(it)>0 : (it.descripcion&&Number(it.cantidad)>0));
     if(its.length===0){setErr("Agrega al menos un producto con cantidad");return;}
     if(esRem&&origen==="stock"){
       for(const it of its){
@@ -3375,33 +3516,49 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,user,inventario,orders,remisi
         }
       }
     }
+    if(esRem){
+      if(abonoVal>total){setErr("El abono no puede ser mayor que el total");return;}
+      if(abonoVal>0&&!formaPago){setErr("Elige cómo pagó el abono: efectivo o transferencia");return;}
+    }
     const data={
       tipo, origen:esRem?origen:null, ordenRef:esRem&&origen==="produccion"?ordenRef:null,
       cotizacionRef:desde?{id:desde.id,numero:desde.numero}:null,
-      atendioNombre:(esRem&&origen==="produccion"&&ordenVend)?ordenVend:user.name,
+      atendioNombre:editar?(editar.atendioNombre||user.name):((esRem&&origen==="produccion"&&ordenVend)?ordenVend:user.name),
       sede, cliente:{...cli,nombre:cli.nombre.trim()},
       items:its.map(lineFromItem),
       subtotal, iva:imp.iva, retefuente:imp.retefuente, reteica:imp.reteica, base:imp.base,
       total, abono:esRem?abonoVal:0, saldo:esRem?saldo:0,
+      formaPago:esRem&&abonoVal>0?formaPago:"",
+      pagos:esRem&&abonoVal>0?[{ts:Date.now(),valor:abonoVal,forma:formaPago,usuario:user.name,inicial:true}]:[],
     };
     setLoading(true);
+    if(editar){
+      await onUpdate(editar.id,data);
+      setLoading(false);
+      onDone({...editar,...data,numero:editar.numero,timestamp:editar.timestamp,creadoPorNombre:editar.creadoPorNombre});
+      return;
+    }
     const r=await onCreate(data);
     setLoading(false);
     onDone({...data,numero:r?.numero,timestamp:Date.now(),creadoPorNombre:user.name});
   };
 
+  const sinStock=!(esRem&&origen==="stock");      // cotización o remisión desde producción: se arma con el selector de productos
+  const proxNumero=(()=>{const b=esRem?REMISION_INICIAL:COTIZACION_INICIAL;const nums=(remisiones||[]).filter(d=>d.tipo===tipo).map(d=>Number(d.numero)||0);return Math.max(b-1,...(nums.length?nums:[b-1]))+1;})();
+
   return(
-    <Modal title={`${esRem?"Nueva Remisión (venta)":"Nueva Cotización"} · N° ${(()=>{const base=esRem?REMISION_INICIAL:COTIZACION_INICIAL;const nums=(remisiones||[]).filter(d=>d.tipo===tipo).map(d=>Number(d.numero)||0);return Math.max(base-1,...(nums.length?nums:[base-1]))+1;})()}`} onClose={onClose} maxWidth={680}>
-      <div style={{fontSize:12,color:"#94a3b8",marginTop:-6,marginBottom:8}}>El número se asigna automáticamente al guardar.</div>
+    <Modal title={`${editar?"Editar Cotización":esRem?"Nueva Remisión (venta)":"Nueva Cotización"} · N° ${editar?editar.numero:proxNumero}`} onClose={onClose} maxWidth={680}>
+      {!editar&&<div style={{fontSize:12,color:"#94a3b8",marginTop:-6,marginBottom:8}}>El número se asigna automáticamente al guardar.</div>}
+      {editar&&<div style={{background:"#fffbeb",border:"1px solid #fde68a",borderRadius:10,padding:"9px 12px",fontSize:13,color:"#92400e",marginBottom:12}}>Estás editando la <b>Cotización N° {editar.numero}</b>. Conserva su número y su fecha original; al guardar se reemplazan los datos.</div>}
       {desde&&(
         <div style={{background:"#eff6ff",border:"1px solid #bfdbfe",borderRadius:10,padding:"9px 12px",fontSize:13,color:"#1d4ed8",marginBottom:12}}>
           Convirtiendo la <b>Cotización N° {desde.numero}</b>: se trajeron cliente, productos y valores. Revisa cantidades y sede antes de guardar. Los productos del inventario descuentan stock de <b>{sede}</b>; los ítems libres solo se cobran.
         </div>
       )}
       {/* Tipo + origen */}
-      <div style={{display:desde?"none":"flex",gap:8,marginBottom:12,flexWrap:"wrap"}}>
+      <div style={{display:(desde||editar)?"none":"flex",gap:8,marginBottom:12,flexWrap:"wrap"}}>
         {[["remision","Remisión (venta)"],["cotizacion","Cotización"]].map(([v,l])=>(
-          <button key={v} onClick={()=>setTipo(v)} style={{flex:1,minWidth:130,border:`2px solid ${tipo===v?RED:"#e2e8f0"}`,background:tipo===v?"#fef2f2":"#fff",borderRadius:10,padding:"8px",cursor:"pointer",fontWeight:700,color:tipo===v?RED:"#334155"}}>{l}</button>
+          <button key={v} onClick={()=>{setTipo(v);if(v==="cotizacion"&&items.length===0)setItems([lineaNueva()]);}} style={{flex:1,minWidth:130,border:`2px solid ${tipo===v?RED:"#e2e8f0"}`,background:tipo===v?"#fef2f2":"#fff",borderRadius:10,padding:"8px",cursor:"pointer",fontWeight:700,color:tipo===v?RED:"#334155"}}>{l}</button>
         ))}
       </div>
       {esRem&&(
@@ -3418,7 +3575,7 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,user,inventario,orders,remisi
           {ordenRef?(
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
               <span style={{fontSize:14,fontWeight:700,color:"#6d28d9"}}>✓ Orden #{ordenRef} — {cli.nombre||""}</span>
-              <button onClick={()=>{setOrdenRef(null);setItems([{productoId:null,skuKey:null,descripcion:"",cantidad:"",unidad:"",valorUnit:""}]);}} style={{background:"none",border:"none",color:"#dc2626",cursor:"pointer",fontSize:13,fontWeight:600}}>Cambiar</button>
+              <button onClick={()=>{setOrdenRef(null);setItems([]);}} style={{background:"none",border:"none",color:"#dc2626",cursor:"pointer",fontSize:13,fontWeight:600}}>Cambiar</button>
             </div>
           ):(
             <>
@@ -3476,15 +3633,12 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,user,inventario,orders,remisi
 
       {/* Items */}
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-        <label style={{fontSize:14,fontWeight:700,color:"#334155"}}>Productos ({items.filter(it=>it.descripcion||it.productoId||it.skuKey||it.producto).length})</label>
-        <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-          {tipo==="cotizacion"&&<button onClick={addMalla} style={{background:"#eff6ff",border:"1.5px solid #bfdbfe",borderRadius:10,padding:"5px 12px",cursor:"pointer",color:"#1d4ed8",fontSize:13,fontWeight:700}}>+ Malla a medida</button>}
-          {!(esRem&&origen==="stock")&&<button onClick={addItem} style={{background:"#f0fdf4",border:"1.5px solid #86efac",borderRadius:10,padding:"5px 12px",cursor:"pointer",color:GREEN,fontSize:13,fontWeight:700}}>{tipo==="cotizacion"?"+ Línea libre":"+ Agregar"}</button>}
-        </div>
+        <label style={{fontSize:14,fontWeight:700,color:"#334155"}}>Productos ({vis.filter(it=>it.descripcion||it.productoId||it.skuKey||it.producto).length})</label>
+        {sinStock&&<button onClick={addProducto} style={{background:"#f0fdf4",border:"1.5px solid #86efac",borderRadius:10,padding:"5px 12px",cursor:"pointer",color:GREEN,fontSize:13,fontWeight:700}}>+ Agregar producto</button>}
       </div>
 
-      {/* Buscador de catálogo (cotización) */}
-      {tipo==="cotizacion"&&(
+      {/* Buscador de catálogo (todo lo que no sale de stock) */}
+      {sinStock&&(
         <div style={{background:"#f8fafc",border:"1px solid #e2e8f0",borderRadius:10,padding:10,marginBottom:10}}>
           <div style={{fontSize:13,fontWeight:700,color:"#334155",marginBottom:6}}>Buscar en el catálogo</div>
           <input style={{...inp,fontSize:13}} placeholder="Escribe calibre, medida o nombre del producto..." value={catQ} onChange={e=>setCatQ(e.target.value)}/>
@@ -3523,40 +3677,62 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,user,inventario,orders,remisi
         </div>
       )}
 
-      {items.filter(it=>!(esRem&&origen==="stock")|| it.productoId||it.skuKey||desde).map((it,realIdx)=>{
+      {vis.map((it,realIdx)=>{
         const i=items.indexOf(it);
         const prod=findStock(it);
         const disp=prod?Number(prod.stock?.[sede])||0:null;
         const esItemStock=esRem&&origen==="stock";
-        const esMalla=!!it.producto;
+        const est=esEst(it);
+        const libre=est&&it.producto==="libre";
+        const esq=conEsquema(it);
         const m2=calcM2(it.ancho,it.alto);
         return(
           <div key={i} style={{background:"#f8fafc",border:"1px solid #e2e8f0",borderRadius:10,padding:10,marginBottom:8}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6,gap:8}}>
               {esItemStock
                 ? <span style={{fontSize:14,fontWeight:700,color:"#1e293b"}}>{it.descripcion}{disp!=null?<span style={{fontSize:12,fontWeight:600,color:"#15803d",marginLeft:6}}>· disp: {disp} {prod.unidad}</span>:null}</span>
-                : <span style={{fontSize:12,fontWeight:700,color:"#64748b"}}>{esMalla?"Malla a medida":`Item ${realIdx+1}`}</span>}
+                : <span style={{fontSize:12,fontWeight:700,color:"#64748b"}}>Producto {realIdx+1}</span>}
               <button onClick={()=>rmItem(i)} style={{background:"none",border:"none",color:"#dc2626",cursor:"pointer",fontSize:12}}>✕</button>
             </div>
 
-            {esMalla?(
+            {est?(
               <>
-                {/* Selector de tipo (como en una orden) */}
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:6,marginBottom:4}}>
-                  {PRODUCTOS.map(pr=>(
-                    <div key={pr.id} onClick={()=>setItems(prev=>prev.map((x,idx)=>idx===i?{...x,producto:pr.id,calibre:"",abertura:"",calibreInterno:"",color:"",ancho:"",alto:"",grosor:"",largo:"",cantidad:""}:x))}
-                      style={{border:`2px solid ${it.producto===pr.id?pr.color:"#e2e8f0"}`,background:it.producto===pr.id?pr.bg:"#fff",borderRadius:8,padding:"6px 4px",textAlign:"center",cursor:"pointer"}}>
-                      <div style={{fontWeight:700,color:it.producto===pr.id?pr.color:"#64748b",fontSize:12}}>{pr.label}</div>
+                {/* TODOS los productos a la vista; al elegir uno se despliegan sus opciones */}
+                <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(150px,1fr))",gap:6,marginBottom:4}}>
+                  {[...PRODUCTOS_VENTA,{id:"libre",label:"Otro producto (línea libre)",color:"#64748b",bg:"#f1f5f9"}].map(pr=>(
+                    <div key={pr.id} onClick={()=>{ if(it.producto!==pr.id) setItems(prev=>prev.map((x,idx)=>idx===i?{...x,...CAMPOS_VACIOS,producto:pr.id,descripcion:"",unidad:""}:x)); }}
+                      style={{border:`2px solid ${it.producto===pr.id?pr.color:"#e2e8f0"}`,background:it.producto===pr.id?pr.bg:"#fff",borderRadius:8,padding:"6px 6px",textAlign:"center",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",minHeight:38}}>
+                      <div style={{fontWeight:700,color:it.producto===pr.id?pr.color:"#64748b",fontSize:12,lineHeight:1.2}}>{pr.label}</div>
                     </div>
                   ))}
                 </div>
-                <ItemFields item={it} onChange={v=>setItems(prev=>prev.map((x,idx)=>idx===i?v:x))}/>
-                <div style={{fontSize:12,color:"#6d28d9",margin:"6px 0",fontWeight:600}}>{descMalla(it)}</div>
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:6,alignItems:"end"}}>
-                  <div><label style={{fontSize:11,color:"#94a3b8"}}>Cantidad ({it.producto==="postes"?"un":"m²"})</label><input style={{...inp,fontSize:13}} type="number" value={it.cantidad} onChange={e=>{setItem(i,"cantidad",e.target.value);setErr("");}} placeholder={it.producto!=="postes"&&m2?m2:""}/></div>
-                  <div><label style={{fontSize:11,color:"#94a3b8"}}>Valor unit.</label><input style={{...inp,fontSize:13}} type="number" value={it.valorUnit} onChange={e=>setItem(i,"valorUnit",e.target.value)}/></div>
-                  <div style={{textAlign:"right",fontSize:13,fontWeight:700,color:"#1e293b",paddingBottom:8}}>{cop(effCant(it)*(Number(it.valorUnit)||0))}</div>
-                </div>
+                {!it.producto&&<div style={{fontSize:12,color:"#94a3b8",margin:"6px 0"}}>Elige el producto para ver sus opciones (calibre, hueco, medidas…).</div>}
+                {esq&&(
+                  <>
+                    <ItemFields item={it} conCantidad={false} onChange={v=>setItems(prev=>prev.map((x,idx)=>idx===i?v:x))}/>
+                    <div style={{fontSize:12,color:"#6d28d9",margin:"6px 0",fontWeight:600}}>{descProducto(it)}</div>
+                    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:6,alignItems:"end"}}>
+                      <div><label style={{fontSize:11,color:"#94a3b8"}}>Cantidad ({uCorta(it.producto)})</label><input style={{...inp,fontSize:13}} type="number" value={it.cantidad} onChange={e=>{setItem(i,"cantidad",e.target.value);setErr("");}} placeholder={esDims(it.producto)&&m2?m2:""}/></div>
+                      <div><label style={{fontSize:11,color:"#94a3b8"}}>Valor unit.</label><input style={{...inp,fontSize:13}} type="number" value={it.valorUnit} onChange={e=>setItem(i,"valorUnit",e.target.value)}/></div>
+                      <div style={{textAlign:"right",fontSize:13,fontWeight:700,color:"#1e293b",paddingBottom:8}}>{cop(effCant(it)*(Number(it.valorUnit)||0))}</div>
+                    </div>
+                  </>
+                )}
+                {libre&&(
+                  <>
+                    <div style={{margin:"6px 0"}}><Suggest style={{...inp,fontSize:13}} placeholder="Descripción del producto (escribe para buscar)" value={it.descripcion}
+                      options={catSource.map(p=>({key:p.n,label:p.n,sub:p.pm?`mín ${cop(p.pm)}/${p.u}`:p.u,p}))}
+                      onChange={v=>setItem(i,"descripcion",v)}
+                      onPick={o=>setItems(prev=>prev.map((x,idx)=>idx===i?{...x,descripcion:o.label,unidad:x.unidad||o.p.u||"",valorUnit:x.valorUnit||o.p.pm||""}:x))}
+                      createLabel="Línea libre"/></div>
+                    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr 1fr",gap:6,alignItems:"end"}}>
+                      <div><label style={{fontSize:11,color:"#94a3b8"}}>Cantidad</label><input style={{...inp,fontSize:13}} type="number" value={it.cantidad} onChange={e=>{setItem(i,"cantidad",e.target.value);setErr("");}}/></div>
+                      <div><label style={{fontSize:11,color:"#94a3b8"}}>Unidad</label><input style={{...inp,fontSize:13}} value={it.unidad} onChange={e=>setItem(i,"unidad",e.target.value)} placeholder="m² / rollos"/></div>
+                      <div><label style={{fontSize:11,color:"#94a3b8"}}>Valor unit.</label><input style={{...inp,fontSize:13}} type="number" value={it.valorUnit} onChange={e=>setItem(i,"valorUnit",e.target.value)}/></div>
+                      <div style={{textAlign:"right",fontSize:13,fontWeight:700,color:"#1e293b",paddingBottom:8}}>{cop((Number(it.cantidad)||0)*(Number(it.valorUnit)||0))}</div>
+                    </div>
+                  </>
+                )}
               </>
             ):(
               <>
@@ -3581,6 +3757,9 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,user,inventario,orders,remisi
       {esRem&&origen==="stock"&&!desde&&items.filter(it=>it.productoId||it.skuKey).length===0&&(
         <div style={{fontSize:13,color:"#94a3b8",textAlign:"center",padding:"8px 0",marginBottom:8}}>Busca arriba y agrega productos del stock.</div>
       )}
+      {sinStock&&vis.length===0&&(
+        <div style={{fontSize:13,color:"#94a3b8",textAlign:"center",padding:"8px 0",marginBottom:8}}>Pulsa «+ Agregar producto» o busca en el catálogo.</div>
+      )}
 
       {/* Impuestos */}
       <div style={{display:"flex",gap:16,flexWrap:"wrap",marginBottom:10,marginTop:4}}>
@@ -3603,11 +3782,21 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,user,inventario,orders,remisi
         {icaOn&&<div style={{display:"flex",justifyContent:"space-between",fontSize:14,color:"#64748b"}}><span>ReteICA ({icaPorc}%)</span><span>- {cop(imp.reteica.valor)}</span></div>}
         <div style={{display:"flex",justifyContent:"space-between",fontSize:17,fontWeight:900,color:"#1e293b",marginTop:4}}><span>TOTAL</span><span>{cop(total)}</span></div>
         {esRem&&(
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginTop:8,gap:8}}>
-            <span style={{fontSize:14,color:"#64748b"}}>Abono</span>
-            <input style={{...inp,width:140,fontSize:13,textAlign:"right"}} type="number" min="0" value={abono} onChange={e=>setAbono(e.target.value)} placeholder="0"/>
-            <span style={{fontSize:14,color:"#64748b"}}>Saldo</span>
-            <span style={{fontSize:15,fontWeight:800,color:saldo>0?RED:GREEN}}>{cop(saldo)}</span>
+          <div style={{marginTop:10,paddingTop:10,borderTop:"1px solid #e2e8f0"}}>
+            <div style={{fontSize:13,fontWeight:700,color:"#334155",marginBottom:6}}>Pago</div>
+            <div style={{display:"flex",gap:8,marginBottom:8,flexWrap:"wrap",alignItems:"center"}}>
+              {FORMAS_PAGO.map(f=>(
+                <button key={f} onClick={()=>{setFormaPago(f);setErr("");}} style={{flex:1,minWidth:110,border:`2px solid ${formaPago===f?GREEN:"#e2e8f0"}`,background:formaPago===f?"#f0fdf4":"#fff",borderRadius:10,padding:"7px",cursor:"pointer",fontWeight:700,fontSize:13,color:formaPago===f?GREEN:"#334155"}}>{f}</button>
+              ))}
+            </div>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+              <span style={{fontSize:14,color:"#64748b"}}>Abono</span>
+              <input style={{...inp,width:140,fontSize:13,textAlign:"right"}} type="number" min="0" value={abono} onChange={e=>{setAbono(e.target.value);setErr("");}} placeholder="0"/>
+              <button onClick={()=>setAbono(String(total))} type="button" style={{background:"#f0fdf4",border:"1px solid #86efac",borderRadius:8,padding:"5px 10px",cursor:"pointer",color:GREEN,fontSize:12,fontWeight:700}}>Pagó todo</button>
+              <span style={{fontSize:14,color:"#64748b"}}>Debe</span>
+              <span style={{fontSize:15,fontWeight:800,color:saldo>0?RED:GREEN}}>{cop(saldo)}</span>
+            </div>
+            <div style={{fontSize:11,color:"#94a3b8",marginTop:6}}>Los abonos posteriores se registran desde la lista de remisiones con «Registrar abono».</div>
           </div>
         )}
       </div>
@@ -3615,7 +3804,58 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,user,inventario,orders,remisi
       {err&&<div style={{background:"#fef2f2",border:"1px solid #fecaca",borderRadius:8,padding:"8px 12px",color:"#dc2626",fontSize:14,marginBottom:12}}>⚠ {err}</div>}
       <div style={{display:"flex",gap:10}}>
         <button onClick={onClose} style={{...btnS,flex:1}}>Cancelar</button>
-        <button onClick={submit} disabled={loading} style={{...btnR,flex:2}}>{loading?"Guardando...":esRem?"Guardar y ver remisión":"Guardar y ver cotización"}</button>
+        <button onClick={submit} disabled={loading} style={{...btnR,flex:2}}>{loading?"Guardando...":editar?"Guardar cambios":esRem?"Guardar y ver remisión":"Guardar y ver cotización"}</button>
+      </div>
+    </Modal>
+  );
+}
+
+// Registrar un abono posterior en una remisión (cuánto paga y cómo)
+function AbonoModal({doc,user,onClose,onSave}){
+  const [valor,setValor]=useState("");
+  const [forma,setForma]=useState("");
+  const [loading,setLoading]=useState(false);const [err,setErr]=useState("");
+  const saldo=Number(doc.saldo)||0;
+  const v=Math.max(0,Number(valor)||0);
+  const submit=async()=>{
+    if(v<=0){setErr("Escribe cuánto abona");return;}
+    if(v>saldo){setErr(`No puede abonar más de lo que debe (${cop(saldo)})`);return;}
+    if(!forma){setErr("Elige cómo pagó: efectivo o transferencia");return;}
+    setLoading(true);
+    await onSave(doc,{ts:Date.now(),valor:v,forma,usuario:user.name});
+    setLoading(false);
+    onClose();
+  };
+  const pagos=pagosDe(doc);
+  return(
+    <Modal title={`Registrar abono · Remisión N° ${doc.numero}`} onClose={onClose} maxWidth={440}>
+      <div style={{fontSize:14,color:"#334155",marginBottom:10}}><b>{doc.cliente?.nombre||"—"}</b></div>
+      <div style={{background:"#f8fafc",border:"1px solid #e2e8f0",borderRadius:10,padding:"10px 14px",marginBottom:12}}>
+        <div style={{display:"flex",justifyContent:"space-between",fontSize:14,color:"#64748b"}}><span>Total</span><span>{cop(doc.total)}</span></div>
+        <div style={{display:"flex",justifyContent:"space-between",fontSize:14,color:"#64748b"}}><span>Abonado</span><span>{cop(doc.abono)}</span></div>
+        <div style={{display:"flex",justifyContent:"space-between",fontSize:16,fontWeight:900,color:RED,marginTop:4}}><span>Debe</span><span>{cop(saldo)}</span></div>
+        {pagos.length>0&&<div style={{marginTop:8,paddingTop:8,borderTop:"1px solid #e2e8f0",fontSize:12,color:"#64748b"}}>
+          {pagos.map((p,i)=><div key={i} style={{display:"flex",justifyContent:"space-between"}}><span>{docFecha(p.ts)} · {p.forma||"—"}{p.inicial?" (al crear)":""}</span><span>{cop(p.valor)}</span></div>)}
+        </div>}
+      </div>
+      <Field label="¿Cómo pagó?">
+        <div style={{display:"flex",gap:8}}>
+          {FORMAS_PAGO.map(f=>(
+            <button key={f} onClick={()=>{setForma(f);setErr("");}} style={{flex:1,border:`2px solid ${forma===f?GREEN:"#e2e8f0"}`,background:forma===f?"#f0fdf4":"#fff",borderRadius:10,padding:"8px",cursor:"pointer",fontWeight:700,fontSize:14,color:forma===f?GREEN:"#334155"}}>{f}</button>
+          ))}
+        </div>
+      </Field>
+      <Field label="Valor del abono">
+        <div style={{display:"flex",gap:8}}>
+          <input style={{...inp,flex:1,textAlign:"right"}} type="number" min="0" value={valor} onChange={e=>{setValor(e.target.value);setErr("");}} placeholder="0" autoFocus/>
+          <button onClick={()=>setValor(String(saldo))} type="button" style={{background:"#f0fdf4",border:"1px solid #86efac",borderRadius:8,padding:"5px 12px",cursor:"pointer",color:GREEN,fontSize:13,fontWeight:700}}>Pagar todo</button>
+        </div>
+      </Field>
+      <div style={{fontSize:13,color:"#64748b",marginBottom:12}}>Quedaría debiendo: <b style={{color:saldo-v>0?RED:GREEN}}>{cop(Math.max(0,saldo-v))}</b></div>
+      {err&&<div style={{background:"#fef2f2",border:"1px solid #fecaca",borderRadius:8,padding:"8px 12px",color:"#dc2626",fontSize:14,marginBottom:12}}>⚠ {err}</div>}
+      <div style={{display:"flex",gap:10}}>
+        <button onClick={onClose} style={{...btnS,flex:1}}>Cancelar</button>
+        <button onClick={submit} disabled={loading} style={{...btnR,flex:2}}>{loading?"Guardando...":"Registrar abono"}</button>
       </div>
     </Modal>
   );
@@ -3638,6 +3878,12 @@ function VerDocumentoModal({doc,onClose}){
           </div>
         ))}
         <div style={{display:"flex",justifyContent:"space-between",fontWeight:900,fontSize:16,marginTop:8,color:"#1e293b"}}><span>TOTAL</span><span>{cop(doc.total)}</span></div>
+        {esRem&&(
+          <div style={{marginTop:8,paddingTop:8,borderTop:"1px solid #e2e8f0",fontSize:13,color:"#64748b"}}>
+            {pagosDe(doc).map((p,i)=><div key={i} style={{display:"flex",justifyContent:"space-between"}}><span>Pago {docFecha(p.ts)} · {p.forma||"—"}</span><span>{cop(p.valor)}</span></div>)}
+            <div style={{display:"flex",justifyContent:"space-between",fontWeight:800,color:(Number(doc.saldo)||0)>0?RED:GREEN,marginTop:2}}><span>{(Number(doc.saldo)||0)>0?"Debe":"Pagada"}</span><span>{cop(doc.saldo)}</span></div>
+          </div>
+        )}
       </div>
       <div style={{display:"flex",flexDirection:"column",gap:8}}>
         <button onClick={()=>imprimirDocumento(doc,"tirilla")} style={{...btnR,width:"100%"}}>🖨 Imprimir tiquete (Epson TM-T20)</button>
@@ -3830,8 +4076,8 @@ function PasarInventarioModal({order,inventario,onClose,onSave}){
   const items=normalizeItems(order);
   const [asigns,setAsigns]=useState(items.map(it=>({
     productoId:"", sede:order.sede&&SEDES.includes(order.sede)?order.sede:"Centro",
-    cant: it.producto==="postes"?(it.cantidad||""):(it.metros||it.cantidad||""),
-    descripcion:`${labelProducto(it.producto)} — ${resumenItem(it)}`,
+    cant: esDims(it.producto)?(it.metros||it.cantidad||""):(it.cantidad||""),
+    descripcion:descProducto(it),
   })));
   const [loading,setLoading]=useState(false);const [err,setErr]=useState("");
   const setA=(i,k,v)=>setAsigns(p=>p.map((x,idx)=>idx===i?{...x,[k]:v}:x));

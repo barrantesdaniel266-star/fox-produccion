@@ -23,6 +23,9 @@ export const fotoCategoria = cat => {
   return "/web/img/rollos.jpg";
 };
 
+// Nombre visible de una categoría del inventario (la clave guardada no cambia; igual que en el sistema)
+export const catNombre = c => ({ "Malla PVC": "Malla eslabonada recubierta en PVC" }[c] || c);
+
 export const DISP = {
   disponible:  { t: "Disponible",     cls: "ok" },
   pocas:       { t: "Pocas unidades", cls: "low" },
