@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { getFirestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache } from "firebase/firestore";
 import { getAuth, GoogleAuthProvider, OAuthProvider } from "firebase/auth";
 
 const firebaseConfig = {
@@ -12,7 +12,13 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app);
+// Caché en el navegador: al recargar, las listas (inventario, clientes, remisiones…) se reanudan y solo se cobran los
+// cambios, no todos los documentos otra vez. Si el navegador no permite guardar (modo privado), se usa memoria.
+const crearDb = () => {
+  try { return initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true }); }
+  catch { return initializeFirestore(app, { localCache: memoryLocalCache(), experimentalAutoDetectLongPolling: true }); }
+};
+export const db = crearDb();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 
@@ -23,3 +29,20 @@ microsoftProvider.setCustomParameters({
   tenant: import.meta.env.VITE_MS_TENANT_ID || "organizations",
   prompt: "select_account",
 });
+
+// Mensaje claro para errores de Firebase (en vez de "Quota exceeded." o "Missing or insufficient permissions.")
+export function mensajeError(e, porDefecto = "No se pudo guardar") {
+  const c = e?.code || "";
+  if (c === "resource-exhausted" || /quota/i.test(e?.message || "")) return "Firebase llegó al límite gratuito del día (plan Spark) y no deja guardar. Se reinicia a las 3 a. m. hora de Colombia; para que no vuelva a pasar, gerencia debe activar el plan Blaze en la consola de Firebase.";
+  if (c === "permission-denied") return "Tu usuario no tiene permiso para esta acción. Si debería tenerlo, pide a gerencia que revise tu rol en Usuarios.";
+  if (c === "unavailable" || c === "deadline-exceeded") return "Sin conexión con el servidor. Revisa internet e intenta de nuevo.";
+  if (c === "aborted") return "Otra persona estaba guardando lo mismo al mismo tiempo. Intenta de nuevo.";
+  return e?.message || porDefecto;
+}
+
+// Cuenta de CLIENTE de la web pública (correo y contraseña). Vive en una app de Firebase aparte
+// ("cuenta") con su propia sesión: así nunca se mezcla con la sesión SSO del personal ni con la
+// sesión anónima del chat, y una cuenta de cliente no puede abrir el sistema interno.
+const appCuenta = initializeApp(firebaseConfig, "cuenta");
+export const authCuenta = getAuth(appCuenta);
+export const dbCuenta = getFirestore(appCuenta);
