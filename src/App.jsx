@@ -1,5 +1,17 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { db, auth, googleProvider, microsoftProvider } from "./firebase.js";
+import { db, auth, googleProvider, microsoftProvider, mensajeError } from "./firebase.js";
+import { useAtrasCierra, enlazarTabs, irATab } from "./nav.js";
+import { filtrarPorTexto, coincidencias, CAMPOS_CLIENTE, CAMPOS_DOC, camposOrden, camposInventario } from "./buscador.js";
+// Campos de búsqueda (constantes: el índice se arma una vez por lista). Todo buscador del sistema usa el motor unificado.
+const CAMPOS_ORDEN = camposOrden(o => (o.items||[]).map(it => labelProducto(it.producto)));
+const CAMPOS_ORDEN_ITEM = [
+  { id:"num", peso:3.2, get:x=>x.order.orden },
+  { id:"cliente", peso:3, get:x=>x.order.cliente },
+  { id:"prod", peso:2.6, get:x=>labelProducto(x.item.producto) },
+];
+const CAMPOS_INV = camposInventario(p => invLabel(p));
+const CAMPOS_INV_X = [{ id:"n", peso:3, get:x=>[invLabel(x.p), x.p.nombre] }];
+const CAMPOS_CAT = [{ id:"n", peso:3, get:p=>p.n }];
 import {
   collection, doc, setDoc, updateDoc, deleteDoc,
   onSnapshot, query, orderBy, runTransaction, getDoc, increment, arrayUnion,
@@ -719,7 +731,7 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
   // Número de items activos en total
   const activeItemCount=orders.reduce((acc,o)=>acc+normalizeItems(o).filter(it=>it.status==="active").length,0);
 
-  const withSave=async fn=>{setSaving(true);try{await fn();}catch(e){alert("Error al guardar: "+e.message);}finally{setSaving(false);}};
+  const withSave=async fn=>{setSaving(true);try{await fn();}catch(e){alert("Error al guardar: "+mensajeError(e));}finally{setSaving(false);}};
 
   // Devuelve el arreglo de logs de una orden + nuevas entradas
   const withLogs=(o,...entries)=>[...(Array.isArray(o?.logs)?o.logs:[]),...entries];
@@ -1086,6 +1098,9 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
     ...(isG?[{id:"sitio",label:"🌐 Sitio Web",count:0}]:[]),
     ...(isG?[{id:"usuarios",label:"🔑 Usuarios",count:0}]:[]),
   ];
+  // Pestañas con historial (#/ventas): «Atrás» vuelve a la pestaña anterior y nunca saca al usuario del sistema
+  const tabRef=useRef(tab); tabRef.current=tab;
+  useEffect(()=>enlazarTabs(()=>tabRef.current,setTab,tabs.map(t=>t.id)),[]);   // eslint-disable-line
 
   return(
     <div style={{minHeight:"100vh",background:"#f1f5f9",fontFamily:"Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",WebkitFontSmoothing:"antialiased"}}>
@@ -1121,7 +1136,7 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
       <div style={{background:"#fff",borderBottom:"1px solid #e2e8f0"}}>
         <div style={{maxWidth:1280,margin:"0 auto",padding:"0 16px",display:"flex"}}>
           {tabs.map(t=>(
-            <button key={t.id} onClick={()=>setTab(t.id)} style={{padding:"12px 14px",fontSize:14,fontWeight:600,border:"none",background:"none",cursor:"pointer",borderBottom:tab===t.id?`2px solid ${RED}`:"2px solid transparent",color:tab===t.id?RED:"#64748b",display:"flex",alignItems:"center",gap:6,whiteSpace:"nowrap"}}>
+            <button key={t.id} onClick={()=>irATab(t.id,tab,setTab)} style={{padding:"12px 14px",fontSize:14,fontWeight:600,border:"none",background:"none",cursor:"pointer",borderBottom:tab===t.id?`2px solid ${RED}`:"2px solid transparent",color:tab===t.id?RED:"#64748b",display:"flex",alignItems:"center",gap:6,whiteSpace:"nowrap"}}>
               {t.label}
               {t.count>0&&<span style={{background:tab===t.id?"#fef2f2":"#f1f5f9",color:tab===t.id?RED:"#64748b",borderRadius:999,padding:"1px 7px",fontSize:14,fontWeight:700}}>{t.count}</span>}
             </button>
@@ -1796,7 +1811,8 @@ function MachCard({machine,entries,busy,itemsEnCola,puedeAsignar,canRename,editi
 // ═══ COLA DE ÓRDENES ═══════════════════════════════════════
 function QueueTab({orders,allOrders,isG,onNew,onAssignOrder,onDel,onDetail,onEdit,onQuickEdit,canFullEdit,onSetEntrega}){
   const [q,setQ]=useState("");
-  const fil=orders.filter(o=>String(o.orden).toLowerCase().includes(q.toLowerCase())||o.cliente.toLowerCase().includes(q.toLowerCase()));
+  const hit=coincidencias(orders,CAMPOS_ORDEN,q);
+  const fil=hit?orders.filter(o=>hit.has(o)):orders;
   return(
     <div>
       <div style={{display:"flex",gap:8,marginBottom:16,flexWrap:"wrap"}}>
@@ -1879,7 +1895,8 @@ function HistoryTab({orders,allOrders,isG,onDel,onDetail,onQuickEdit,onSetEntreg
   if(view==="all") base=allOrders;
   else if(view==="completadas") base=orders.filter(entregada);      // producidas Y entregadas
   else base=orders.filter(o=>!entregada(o));                        // terminadas: producidas sin entregar
-  const fil=base.filter(o=>String(o.orden).toLowerCase().includes(q.toLowerCase())||o.cliente.toLowerCase().includes(q.toLowerCase())).sort((a,b)=>(b.completedAt||b.timestamp)-(a.completedAt||a.timestamp));
+  const hit=coincidencias(base,CAMPOS_ORDEN,q);
+  const fil=(hit?base.filter(o=>hit.has(o)):base).slice().sort((a,b)=>(b.completedAt||b.timestamp)-(a.completedAt||a.timestamp));
   return(
     <div>
       <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap",alignItems:"center"}}>
@@ -1982,8 +1999,10 @@ const valOpts=(arr)=>[...new Set((arr||[]).map(v=>String(v||"").trim()).filter(B
 const cliOpts=clientes=>(clientes||[]).map(c=>({key:c.id,label:c.nombre||"",sub:c.docNumero||c.telefono||""}));
 
 function Modal({title,onClose,children,maxWidth=560}){
+  useAtrasCierra(onClose);   // «Atrás» del navegador/celular cierra la ventana en vez de salir de la app
+  useEffect(()=>{ const k=e=>{ if(e.key==="Escape") onClose(); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[]);
   return(
-    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:16}}>
+    <div role="dialog" aria-modal="true" aria-label={title} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:16}}>
       <div style={{background:"#fff",borderRadius:20,width:"100%",maxWidth,maxHeight:"92vh",overflowY:"auto",boxShadow:"0 25px 60px rgba(0,0,0,.4)",animation:"fadeIn .15s ease"}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"20px 24px 16px",borderBottom:"1px solid #f1f5f9"}}>
           <h3 style={{margin:0,fontSize:17,fontWeight:700,color:"#1e293b"}}>{title}</h3>
@@ -2488,11 +2507,8 @@ function PickItemModal({machineId,orders,allOrders,user,isG,machines,onClose,onA
   });
   const [selKey,setSelKey]=useState(null); // "orden-itemIndex"
 
-  const filtered=allQueueItems.filter(({order,item})=>
-    String(order.orden).toLowerCase().includes(q.toLowerCase())||
-    order.cliente.toLowerCase().includes(q.toLowerCase())||
-    labelProducto(item.producto).toLowerCase().includes(q.toLowerCase())
-  );
+  const hitQ=coincidencias(allQueueItems,CAMPOS_ORDEN_ITEM,q);
+  const filtered=hitQ?allQueueItems.filter(x=>hitQ.has(x)):allQueueItems;
 
   const go=async()=>{
     if(!selKey) return;
@@ -2813,11 +2829,12 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
   const kpi={ total:all.length, ok:withTotal.filter(x=>x.est==="ok").length, bajo:withTotal.filter(x=>x.est==="bajo").length, agotado:withTotal.filter(x=>x.est==="agotado").length };
   const cats=["Todas",...INV_CATEGORIAS.filter(c=>all.some(p=>(p.categoria||"Otro")===c))];
 
+  const hitInv=coincidencias(withTotal,CAMPOS_INV_X,q);
   const fil=withTotal
     .filter(x=>cat==="Todas"||(x.p.categoria||"Otro")===cat)
     .filter(x=>estado==="todos"||x.est===estado)
     .filter(x=>!soloSinPrecio||sinPrecio(x.p))
-    .filter(x=>{ const s=(invLabel(x.p)+" "+(x.p.nombre||"")).toLowerCase(); return s.includes(q.toLowerCase()); })
+    .filter(x=>!hitInv||hitInv.has(x))
     .sort((a,b)=>invLabel(a.p).localeCompare(invLabel(b.p)));
   const grupos={};
   fil.forEach(x=>{ const c=x.p.categoria||"Otro"; (grupos[c]=grupos[c]||[]).push(x); });
@@ -3295,9 +3312,10 @@ function mailtoDoc(doc){
 
 function VentasTab({remisiones,user,canProd,onNueva,onConvertir,onImprimir,onEditar,onAbono}){
   const [q,setQ]=useState("");const [filtro,setFiltro]=useState("todas");
+  const hitDoc=coincidencias(remisiones,CAMPOS_DOC,q);
   const lista=[...remisiones]
     .filter(d=>filtro==="todas"||d.tipo===(filtro==="remisiones"?"remision":"cotizacion"))
-    .filter(d=>String(d.numero).includes(q)||String(d.cliente?.nombre||"").toLowerCase().includes(q.toLowerCase()))
+    .filter(d=>!hitDoc||hitDoc.has(d))
     .sort((a,b)=>b.timestamp-a.timestamp);
   return(
     <div>
@@ -3430,9 +3448,10 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,editar=null,user,inventario,o
   // Elegir orden de producción -> prefill (cliente + su data + items)
   // Órdenes para remisionar: por defecto muestra las NO entregadas (recientes); si busca, filtra todas
   const normQ=qOrden.replace(/#/g,"").trim().toLowerCase();
+  const hitOrd=normQ===""?null:coincidencias(orders,CAMPOS_ORDEN,normQ);
   const ordersFil=orders
     .filter(o=>!esStockCliente(o.cliente))
-    .filter(o=> normQ==="" ? o.estadoEntrega!=="entregado" : (String(o.orden).toLowerCase().includes(normQ)||String(o.cliente||"").toLowerCase().includes(normQ)))
+    .filter(o=> !hitOrd ? o.estadoEntrega!=="entregado" : hitOrd.has(o))
     .sort((a,b)=>(b.timestamp||0)-(a.timestamp||0))
     .slice(0,20);
   const pickOrden=o=>{
@@ -3452,7 +3471,7 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,editar=null,user,inventario,o
   };
   // Buscador de stock: escribe calibre/medida y agrega el producto como ítem
   const [stockQ,setStockQ]=useState("");
-  const stockFiltrado=stockList.filter(p=>(invLabel(p)+" "+(p.nombre||"")).toLowerCase().includes(stockQ.toLowerCase())).slice(0,25);
+  const stockFiltrado=filtrarPorTexto(stockList,CAMPOS_INV,stockQ).slice(0,25);
   const addStockItem=p=>{
     setItems(prev=>{
       const base=prev.filter(x=>x.descripcion||x.productoId||x.skuKey||Number(x.cantidad)>0);
@@ -3464,7 +3483,7 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,editar=null,user,inventario,o
   // Buscar en el catálogo del inventario (con precio mínimo) y agregar la línea
   const [catQ,setCatQ]=useState("");
   const catSource=inventario.map(p=>({n:invLabel(p),u:p.unidad,pm:(p.precioMin===""||p.precioMin==null)?null:Number(p.precioMin)}));
-  const catFiltrado=catQ.trim()?catSource.filter(p=>p.n.toLowerCase().includes(catQ.toLowerCase())).slice(0,25):[];
+  const catFiltrado=catQ.trim()?filtrarPorTexto(catSource,CAMPOS_CAT,catQ).slice(0,25):[];
   const addCatalog=p=>{
     setItems(prev=>[...prev.filter(x=>x.producto!==""||x.descripcion||x.productoId||x.skuKey),{productoId:null,skuKey:null,descripcion:p.n,unidad:p.u,cantidad:"",valorUnit:p.pm||""}]);
     setCatQ("");
@@ -3917,12 +3936,12 @@ function UsuariosTab({user}){
     try{
       await setDoc(doc(db,"usuarios",email),{nombre:f.nombre.trim(),role:f.role,sede:f.sede});
       setF(vacio);setEdit(false);setErr("");
-    }catch(e){setErr("Error al guardar: "+e.message);}
+    }catch(e){setErr("Error al guardar: "+mensajeError(e));}
   };
   const quitar=async u=>{
     if(u.email===user.email) return alert("No puedes eliminar tu propia cuenta.");
     if(!window.confirm(`¿Quitar el acceso de ${u.nombre} (${u.email})?`)) return;
-    try{await deleteDoc(doc(db,"usuarios",u.email));}catch(e){setErr("Error al eliminar: "+e.message);}
+    try{await deleteDoc(doc(db,"usuarios",u.email));}catch(e){setErr("Error al eliminar: "+mensajeError(e));}
   };
   const lbl={fontSize:13,fontWeight:600,color:"#64748b",display:"block",marginBottom:4};
   return(
@@ -3972,8 +3991,9 @@ function ClientesTab({clientes,remisiones,orders,isG,canProd,onVer,onEditar,onNu
   const remStats={},ordStats={};
   (remisiones||[]).forEach(d=>{ const k=owner(d.cliente?.nombre); if(!k) return; (remStats[k]=remStats[k]||{docs:0,total:0}); remStats[k].docs++; remStats[k].total+=Number(d.total)||0; });
   (orders||[]).forEach(o=>{ if(esStockCliente(o.cliente)) return; const k=owner(o.cliente); if(!k) return; ordStats[k]=(ordStats[k]||0)+1; });
+  const hitCli=coincidencias(clientes,CAMPOS_CLIENTE,q);
   const lista=[...clientes]
-    .filter(c=>String(c.nombre||"").toLowerCase().includes(q.toLowerCase())||String(c.docNumero||"").includes(q))
+    .filter(c=>!hitCli||hitCli.has(c))
     .sort((a,b)=>String(a.nombre||"").localeCompare(String(b.nombre||"")));
   return(
     <div>
@@ -4207,7 +4227,8 @@ function FusionarClientesModal({clientes,onClose,onMerge}){
   const primary=clientes.find(c=>c.id===primaryId);
   const toggle=id=>setSel(s=>({...s,[id]:!s[id]}));
   const dupeIds=Object.keys(sel).filter(id=>sel[id]&&id!==primaryId);
-  const otros=orden.filter(c=>c.id!==primaryId&&String(c.nombre||"").toLowerCase().includes(q.toLowerCase()));
+  const hitOtros=coincidencias(orden,CAMPOS_CLIENTE,q);
+  const otros=orden.filter(c=>c.id!==primaryId&&(!hitOtros||hitOtros.has(c)));
   const submit=async()=>{
     if(!primaryId){setErr("Elige el cliente principal");return;}
     if(dupeIds.length===0){setErr("Marca al menos un cliente duplicado");return;}
