@@ -61,7 +61,12 @@ service cloud.firestore {
       allow create: if puedeEscribir();
       allow update: if puedeEscribir()
         || (esAnonimo() && resource.data.clienteUid == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ultimoMensaje','ts','sinLeerStaff','estado']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ultimoMensaje','ts','sinLeerStaff','estado','ultimoDe','esperandoDesde'])
+            && request.resource.data.estado == 'abierta'
+            && request.resource.data.ultimoMensaje is string && request.resource.data.ultimoMensaje.size() <= 120
+            && request.resource.data.ts is int
+            && (!('ultimoDe' in request.resource.data) || request.resource.data.ultimoDe == 'cliente')
+            && (!('esperandoDesde' in request.resource.data) || request.resource.data.esperandoDesde is int));
       allow delete: if esGerencia();
     }
     match /mensajes/{id} {
