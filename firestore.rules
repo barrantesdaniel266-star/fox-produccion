@@ -9,8 +9,12 @@ service cloud.firestore {
     function correo() { return request.auth.token.email.lower(); }
     function esEmpresa() {
       return request.auth != null && request.auth.token.email != null
+        && request.auth.token.firebase.sign_in_provider == 'microsoft.com'
         && correo().matches('.*@telefoxsas[.]com');
     }
+    // Cliente de la web con cuenta (correo y contraseña). Nunca es personal: esEmpresa() exige SSO Microsoft.
+    function esCliente() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password'; }
+    function txt(v, max) { return v is string && v.size() <= max; }
     function perfil() { return get(/databases/$(database)/documents/usuarios/$(correo())).data; }
     function esStaff() { return esEmpresa() && exists(/databases/$(database)/documents/usuarios/$(correo())); }
     function rol() { return perfil().role; }
@@ -80,6 +84,45 @@ service cloud.firestore {
           && request.resource.data.texto is string && request.resource.data.texto.size() > 0 && request.resource.data.texto.size() <= 1500
           && convDe(request.resource.data.convId).clienteUid == request.auth.uid);
       allow update, delete: if false;     // el historial no se edita (contexto para el agente IA)
+    }
+    // Cuenta opcional del cliente de la web (sesión aparte, correo y contraseña).
+    // Cada cliente lee/edita solo su perfil; gerencia puede leerlos.
+    match /usuariosWeb/{uid} {
+      allow get: if (esCliente() && request.auth.uid == uid) || esGerencia();
+      allow list: if esGerencia();
+      allow create: if esCliente() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nombre','celular','email','tipoPersona','docTipo','docNumero','creadoTs','ultimoAcceso'])
+        && txt(request.resource.data.nombre, 80) && txt(request.resource.data.celular, 30)
+        && request.resource.data.email == request.auth.token.email.lower()
+        && !request.resource.data.email.matches('.*@telefoxsas[.]com')
+        && request.resource.data.tipoPersona in ['persona','empresa']
+        && request.resource.data.docTipo in ['CC','CE','Pasaporte','NIT']
+        && request.resource.data.docNumero.matches('^[0-9A-Za-z.\\- ]{0,30}$')
+        && request.resource.data.creadoTs is int && request.resource.data.ultimoAcceso is int;
+      allow update: if esCliente() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre','celular','tipoPersona','docTipo','docNumero','ultimoAcceso'])
+        && txt(request.resource.data.nombre, 80) && txt(request.resource.data.celular, 30)
+        && request.resource.data.tipoPersona in ['persona','empresa']
+        && request.resource.data.docTipo in ['CC','CE','Pasaporte','NIT']
+        && request.resource.data.docNumero.matches('^[0-9A-Za-z.\\- ]{0,30}$')
+        && request.resource.data.ultimoAcceso is int;
+      allow delete: if esGerencia();
+    }
+
+    // Cotizaciones enviadas por clientes con cuenta (historial «Mis cotizaciones»).
+    // La conversación con la vendedora sigue yendo por el chat; esto es solo el registro.
+    match /cotizacionesWeb/{id} {
+      allow create: if esCliente()
+        && request.resource.data.keys().hasOnly(['uid','nombre','celular','email','items','texto','estado','origen','ts'])
+        && request.resource.data.uid == request.auth.uid
+        && txt(request.resource.data.nombre, 80) && txt(request.resource.data.celular, 30) && txt(request.resource.data.email, 120)
+        && request.resource.data.texto is string && request.resource.data.texto.size() > 0 && request.resource.data.texto.size() <= 2000
+        && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 50
+        && request.resource.data.estado == 'nueva' && request.resource.data.origen == 'web'
+        && request.resource.data.ts is int;
+      allow read: if esStaff() || (esCliente() && resource.data.uid == request.auth.uid);
+      allow update: if puedeEscribir();
+      allow delete: if esGerencia();
     }
     match /presencia/{email} {
       allow read: if puedeEscribir();

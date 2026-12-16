@@ -270,3 +270,28 @@ html{scroll-behavior:smooth;scroll-padding-top:92px}
   .fx .ov.right .drawer{padding:20px}
   .fx .pm{max-height:94vh}
 }
+
+/* ── Cuenta del cliente ── */
+.fx .cu{gap:14px}
+.fx .cu-top{display:flex;justify-content:space-between;align-items:center}
+.fx .cu-top button{background:none;border:0;font-size:30px;color:var(--ink);min-width:44px;min-height:44px}
+.fx .cu-f{display:grid;gap:12px}
+.fx .cu-f label{display:grid;gap:5px;font-size:13px;font-weight:700;color:var(--ink2)}
+.fx .cu-f input,.fx .cu-f select{min-height:46px;padding:10px 12px;border:1.5px solid var(--line);border-radius:4px;font:inherit;font-size:16px;color:var(--ink);background:#fff;width:100%}
+.fx .cu-f input:focus,.fx .cu-f select:focus{outline:2px solid var(--red);outline-offset:1px;border-color:var(--red)}
+.fx .cu-fila{display:grid;grid-template-columns:auto 1fr;gap:10px}
+.fx .cu-fila label:only-child{grid-column:1/-1}
+.fx .cu-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:2px solid var(--ink);border-radius:4px;overflow:hidden}
+.fx .cu-tabs button{min-height:44px;border:0;background:#fff;color:var(--ink);font:700 13px Archivo,sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.fx .cu-tabs button.on{background:var(--ink);color:#fff}
+.fx .cu-e{color:#b3261e;font-size:14px;margin:0}.fx .cu-o{color:#1b7a3d;font-size:14px;margin:0}
+.fx .cu-n{color:var(--mut);font-size:13px;line-height:1.5;margin:0}
+.fx .cu-link{background:none;border:0;color:var(--red);font-weight:700;min-height:44px;text-decoration:underline;font-size:14px}
+.fx .cu-quien{display:grid;margin:0}.fx .cu-quien span{color:var(--mut);font-size:13px}
+.fx .cu-l{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.fx .cu-l li{border:1px solid var(--line);border-radius:4px;background:#fff}
+.fx .cu-l summary{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px;min-height:44px;cursor:pointer;font-size:14px}
+.fx .cu-l small{color:var(--mut);margin-left:6px}
+.fx .cu-est{background:var(--ink);color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;text-transform:uppercase}
+.fx .cu-l pre{margin:0;padding:0 12px 12px;white-space:pre-wrap;font:13px/1.5 inherit;color:var(--ink2)}
+@media(max-width:560px){.fx .hd .acts{gap:6px}.fx .hd .acts .btn.sm{padding:10px 9px;font-size:12px;letter-spacing:0}.fx .hd .logo img{width:112px;height:auto}}

@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache } from "firebase/firestore";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache } from "firebase/firestore";
 import { getAuth, GoogleAuthProvider, OAuthProvider } from "firebase/auth";
 
 const firebaseConfig = {
@@ -39,3 +39,10 @@ export function mensajeError(e, porDefecto = "No se pudo guardar") {
   if (c === "aborted") return "Otra persona estaba guardando lo mismo al mismo tiempo. Intenta de nuevo.";
   return e?.message || porDefecto;
 }
+
+// Cuenta de CLIENTE de la web pública (correo y contraseña). Vive en una app de Firebase aparte
+// ("cuenta") con su propia sesión: así nunca se mezcla con la sesión SSO del personal ni con la
+// sesión anónima del chat, y una cuenta de cliente no puede abrir el sistema interno.
+const appCuenta = initializeApp(firebaseConfig, "cuenta");
+export const authCuenta = getAuth(appCuenta);
+export const dbCuenta = getFirestore(appCuenta);

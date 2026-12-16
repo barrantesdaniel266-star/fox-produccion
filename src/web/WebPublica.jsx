@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import ChatCliente from "./ChatCliente.jsx";
+import { CuentaPanel, useClienteWeb, guardarCotizacionCuenta, prellenarChat } from "./Cuenta.jsx";
 import Hero from "./Hero.jsx";
 import { useReveal } from "./motion.jsx";
 import { buscarEn, trozos } from "../buscador.js";
@@ -68,6 +69,10 @@ export default function WebPublica() {
   const [chat, setChat] = useState(false);
   const [solicitud, setSolicitud] = useState(null);
   const [menu, setMenu] = useState(false);
+  const [verCuenta, setVerCuenta] = useState(false);
+  const cuenta = useClienteWeb();
+  // Con cuenta, el chat arranca con nombre y celular ya llenos (los lee de localStorage)
+  useEffect(() => { prellenarChat(cuenta.perfil); }, [cuenta.perfil]);
   const raiz = useRef(null);
 
   // Tipografías de marca (Archivo para títulos, Inter para texto)
@@ -180,7 +185,11 @@ export default function WebPublica() {
     const l = lineas.map(({ p, n }) => `• ${n} ${p.unidad} — ${p.nombre}${p.precio ? ` (${money(p.precio)}/${p.unidad})` : " (a cotizar)"}`).join("\n");
     return `Solicito cotización:\n${l}\n${total ? `Estimado referencial: ${money(total)}${sinPrecio ? " + ítems a cotizar" : ""}` : "Precios por confirmar"}`;
   };
-  const pedirChat = () => { setSolicitud({ n: Date.now(), texto: textoCot() }); setVerCarro(false); setChat(true); };
+  const pedirChat = () => {
+    // Con cuenta, además del chat se guarda el registro en «Mis cotizaciones» (sin cuenta todo sigue igual)
+    guardarCotizacionCuenta(cuenta.user, cuenta.perfil, textoCot(), lineas.map(({ p, n }) => ({ id: p.id, nombre: p.nombre, cant: n, unidad: p.unidad || "", precio: p.precio || 0 })));
+    setSolicitud({ n: Date.now(), texto: textoCot() }); setVerCarro(false); setChat(true);
+  };
 
   // Escape cierra ventanas y menú; el fondo no se desplaza con una ventana abierta
   useEffect(() => {
@@ -239,6 +248,7 @@ export default function WebPublica() {
           </nav>
           <div className="acts">
             {waNum && <a className="btn wa sm" href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer"><Ico d={I.wa} size={18} /> WhatsApp</a>}
+            <button className="btn line sm" onClick={() => setVerCuenta(true)} aria-label={cuenta.user ? "Mi cuenta" : "Ingresar o crear cuenta"}>{cuenta.user ? "Mi cuenta" : "Ingresar"}</button>
             <button className="btn red sm cot-btn" onClick={() => setVerCarro(true)}>Cotización {nCot > 0 && <span className="n" aria-label={`${nCot} en la cotización`}>{nCot}</span>}</button>
             <button className="burger" onClick={() => setMenu(m => !m)} aria-label={menu ? "Cerrar menú" : "Abrir menú"} aria-expanded={menu} aria-controls="menu-nav">{menu ? "×" : "☰"}</button>
           </div>
@@ -504,6 +514,7 @@ export default function WebPublica() {
         </div>
       )}
 
+      <CuentaPanel abierto={verCuenta} cerrar={() => setVerCuenta(false)} cuenta={cuenta} />
       <ChatCliente abierto={chat} setAbierto={setChat} solicitud={solicitud} color={ROJO} />
     </div>
   );
