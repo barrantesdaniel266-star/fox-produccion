@@ -9,7 +9,8 @@ service cloud.firestore {
     function correo() { return request.auth.token.email.lower(); }
     function esEmpresa() {
       return request.auth != null && request.auth.token.email != null
-        && request.auth.token.firebase.sign_in_provider == 'microsoft.com'
+        && request.auth.token.firebase.sign_in_provider != 'password'   // una cuenta de cliente (correo/contraseña) nunca cuenta como personal
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
         && correo().matches('.*@telefoxsas[.]com');
     }
     // Cliente de la web con cuenta (correo y contraseña). Nunca es personal: esEmpresa() exige SSO Microsoft.
