@@ -21,7 +21,6 @@ import {
 import { signInWithPopup, signOut } from "firebase/auth";
 import logoUrl from "./assets/logo.png";
 import ChatTab from "./ChatTab.jsx";
-import SitioWebTab from "./SitioWebTab.jsx";
 
 const RED="#E8262A", DARK="#1a1a1a", GREEN="#16a34a";
 const APP_VERSION="v2026.09.23-E3";
@@ -1098,7 +1097,6 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
     {id:"ventas",     label:"🧾 Ventas",         count:0},
     {id:"clientes",   label:"👤 Clientes",       count:0},
     ...((isG||isVendedora)?[{id:"chat",label:"💬 Chat web",count:chatsSinLeer}]:[]),
-    ...(isG?[{id:"sitio",label:"🌐 Sitio Web",count:0}]:[]),
     ...(isG?[{id:"usuarios",label:"🔑 Usuarios",count:0}]:[]),
   ];
   // Pestañas con historial (#/ventas): «Atrás» vuelve a la pestaña anterior y nunca saca al usuario del sistema
@@ -1185,7 +1183,6 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
           onEliminar={isG?(c=>{if(window.confirm(`¿Eliminar al cliente "${c.nombre}"?\n\nSolo se borra su ficha. Sus órdenes, remisiones y cotizaciones NO se borran. Si vuelve a comprar, se creará de nuevo.`))eliminarCliente(c);}):null}/>}
         {tab==="usuarios"&&isG&&<UsuariosTab user={user}/>}
         {tab==="chat"&&(isG||isVendedora)&&<ChatTab conversaciones={conversaciones} user={user}/>}
-        {tab==="sitio"&&isG&&<SitioWebTab/>}
         {tab==="history"&&<HistoryTab orders={doneOrders} allOrders={orders} isG={isG}
           onDel={canDelete?(r=>{if(window.confirm(`¿Confirmas eliminar el registro #${r}?`))removeOrder(r);}):null}
           onDetail={o=>setModal({t:"detail",order:o})}
