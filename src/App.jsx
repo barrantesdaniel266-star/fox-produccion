@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { db, auth, googleProvider, microsoftProvider, mensajeError } from "./firebase.js";
 import ErrorBoundary from "./ErrorBoundary.jsx";
+import CompartirDoc from "./CompartirDoc.jsx";
 import { useAtrasCierra, enlazarTabs, irATab } from "./nav.js";
 import { filtrarPorTexto, coincidencias, CAMPOS_CLIENTE, CAMPOS_DOC, camposOrden, camposInventario } from "./buscador.js";
 // Campos de búsqueda (constantes: el índice se arma una vez por lista). Todo buscador del sistema usa el motor unificado.
@@ -3885,6 +3886,7 @@ function AbonoModal({doc,user,onClose,onSave}){
 
 function VerDocumentoModal({doc,onClose}){
   const esRem=doc.tipo==="remision";
+  const [compartir,setCompartir]=useState(false);
   return(
     <Modal title={`${esRem?"Remisión":"Cotización"} N° ${doc.numero||""}`} onClose={onClose} maxWidth={520}>
       <div style={{background:"#f0fdf4",border:"1px solid #86efac",borderRadius:10,padding:"10px 14px",marginBottom:14,fontSize:14,color:"#15803d",fontWeight:700}}>
@@ -3908,7 +3910,8 @@ function VerDocumentoModal({doc,onClose}){
         )}
       </div>
       <div style={{display:"flex",flexDirection:"column",gap:8}}>
-        <button onClick={()=>imprimirDocumento(doc,"tirilla")} style={{...btnR,width:"100%"}}>🖨 Imprimir tiquete (Epson TM-T20)</button>
+        <button onClick={()=>setCompartir(true)} style={{...btnR,width:"100%",minHeight:44}}>📤 Compartir (PDF, WhatsApp, copiar)</button>
+        <button onClick={()=>imprimirDocumento(doc,"tirilla")} style={{...btnS,width:"100%",fontWeight:700}}>🖨 Imprimir tiquete (Epson TM-T20)</button>
         <button onClick={()=>imprimirDocumento(doc,"carta")} style={{...btnS,width:"100%",fontWeight:700}}>📄 PDF tamaño carta (para email)</button>
         <div style={{display:"flex",gap:8}}>
           <button onClick={()=>compartirWhatsApp(doc)} style={{flex:1,cursor:"pointer",...btnG,padding:"11px"}}>Enviar por WhatsApp</button>
@@ -3916,6 +3919,7 @@ function VerDocumentoModal({doc,onClose}){
         </div>
         <button onClick={onClose} style={{...btnS,width:"100%"}}>Cerrar</button>
       </div>
+      {compartir&&<CompartirDoc doc={doc} htmlDoc={buildDocHtml(doc)} empresa={EMPRESA} cop={cop} onClose={()=>setCompartir(false)} Modal={Modal}/>}
     </Modal>
   );
 }
