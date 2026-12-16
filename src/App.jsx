@@ -496,7 +496,7 @@ const btnG={background:GREEN,border:"none",borderRadius:10,padding:"11px 20px",f
 // ═══ ROOT ══════════════════════════════════════════════════
 export default function App(){
   const [user,setUser]=useState(()=>{
-    try{ const s=JSON.parse(localStorage.getItem("fox_session")||"null"); if(s&&s.authMethod!=="microsoft"){ localStorage.removeItem("fox_session"); return null; } return s; }catch{return null;}
+    try{ localStorage.removeItem("fox_session"); const s=JSON.parse(sessionStorage.getItem("fox_session")||"null"); if(s&&(s.authMethod!=="microsoft"||(s.role!=="viewer"&&Date.now()-(s.t0||0)>12*3600*1000))){ sessionStorage.removeItem("fox_session"); return null; } return s; }catch{return null;}
   });
   const [orders,setOrders]=useState([]);
   const [ready,setReady]=useState(false);
@@ -590,8 +590,8 @@ export default function App(){
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[user?.username]);
 
-  const login=u=>{ setUser(u); localStorage.setItem("fox_session",JSON.stringify(u)); };
-  const logout=()=>{ setUser(null); localStorage.removeItem("fox_session"); signOut(auth).catch(()=>{}); };
+  const login=u=>{ const v={...u,t0:u.t0||Date.now()}; setUser(v); sessionStorage.setItem("fox_session",JSON.stringify(v)); };   // sesión solo mientras el navegador está abierto (máx. 12 h)
+  const logout=()=>{ setUser(null); sessionStorage.removeItem("fox_session"); localStorage.removeItem("fox_session"); signOut(auth).catch(()=>{}); };
 
   if(user&&!ready)return <Splash error={dbErr}/>;
   if(!user)return <Login onLogin={login}/>;
