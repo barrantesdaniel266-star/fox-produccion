@@ -74,7 +74,7 @@ const EMPRESA = {
 };
 const IVA_DEFAULT = 19;      // % (los precios ya lo incluyen)
 const RETE_DEFAULT = 2.5;    // %
-const RETEICA_DEFAULT = 0.69; // % (6,9 por mil)
+const RETEICA_DEFAULT = 0.7; // % (7 por mil)
 // Sede de un documento -> datos de esa sede (La Granja es solo bodega: usa Centro)
 const sedeEmpresa = sede => EMPRESA.sedes.find(s=>s.id===sede) || EMPRESA.sedes[0];
 // Los precios YA incluyen IVA: base = subtotal ÷ 1,19; IVA = subtotal − base.
@@ -115,12 +115,12 @@ const OPC_COLOR    = ["Verde","Negro","Blanco","Gris"];
 const OPC_CAL_ONDULADA = ["8","10.5","12.5"];
 const HUECOS_ONDULADA  = {"8":['3/4"','1/4"','1"','1 1/2"','2"'],"10.5":['1/2"','1"','1 1/2"','2"'],"12.5":['1/2"','1"','1 1/2"','2"']};
 const OPC_CAL_PUAS = ["12.5","14.5","16.5"];
-const ROLLOS_PUAS  = {"12.5":["400","300"],"14.5":["500","200","100"],"16.5":["400","200"]};   // metros por rollo
-const OPC_GAV_TIPO   = ["Manual","Maquinado"];
+const ROLLOS_PUAS  = {"12.5":["400","200"],"14.5":["500","200","100"],"16.5":["400","200"]};   // metros por rollo
+const OPC_GAV_TIPO   = ["Manual","Maquinado","Maquinado con diafragma"];
 const OPC_GAV_MEDIDA = ["2×1×1","1×1×1","2×1×0.50"];
 const OPC_GAV_CAL    = ["10.5","12.5"];
 const OPC_GAV_HUECO  = ["10x10","12x12"];
-const OPC_GAV_ACABADO = {Manual:["Neto","Externo recubierto en PVC"],Maquinado:["2.4 mm","2.6 mm"]};
+const OPC_GAV_ACABADO = {Manual:["Neto","Externo recubierto en PVC"],Maquinado:["2.4 mm","2.6 mm"],"Maquinado con diafragma":["2.4 mm","2.6 mm"]};
 const unionOpc = obj => [...new Set(Object.values(obj).flat())];
 
 // Productos: nombre visible, categoría del INVENTARIO a la que pertenecen, unidad y colores.
@@ -176,7 +176,8 @@ const ESQUEMA = {
     {k:"acabado",label:"Acabado / referencia",t:"sel",opts:it=>OPC_GAV_ACABADO[it.tipo]||unionOpc(OPC_GAV_ACABADO)}] },
   alambre:{ dims:false, u:"kg", campos:[
     {k:"calibre",label:"Calibre (escríbelo)",t:"txt",req:true,placeholder:"Ej: 11, 12.5, 14"}] },
-  concertina:{ dims:false, u:"un", campos:[] },
+  concertina:{ dims:false, u:"un", campos:[
+    {k:"largo",label:"Largo (m)",t:"sel",num:true,unit:"m",opts:()=>["6"]}] },
 };
 // Campos que se limpian al cambiar de producto
 const CAMPOS_VACIOS = {abertura:"",calibre:"",calibreInterno:"",color:"",ancho:"",alto:"",grosor:"",largo:"",cantidad:"",rollo:"",medida:"",acabado:"",tipo:""};
@@ -195,7 +196,7 @@ const descProducto = it => {
     case "gaviones": return [`Gavión triple torsión ${String(it.tipo||"").toLowerCase()}`.trim(),it.medida,cal,h,it.acabado].filter(Boolean).join(" ");
     case "ondulada": return [lb,cal,h,dm].filter(Boolean).join(" ");
     case "alambre": return [lb,cal].filter(Boolean).join(" ");
-    case "concertina": return lb;
+    case "concertina": return [lb,it.largo&&`× ${it.largo} m`].filter(Boolean).join(" ");
     default: return [lb,cal,h,dm,it.color].filter(Boolean).join(" ");
   }
 };
