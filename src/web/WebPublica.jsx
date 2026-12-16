@@ -1,8 +1,21 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import ChatCliente from "./ChatCliente.jsx";
+import Hero from "./Hero.jsx";
+import { useReveal } from "./motion.jsx";
+import { buscarEn, trozos } from "../buscador.js";
 import { CONFIG_DEFAULT } from "./configDefault.js";
 import { money, telefonosWa, waLink, mapaEmbed, mapaRuta, fotoCategoria, catNombre, DISP } from "./webUtils.js";
 import "./web.css";
+
+// Campos que busca el motor en cada producto (el nombre pesa más que la categoría o las medidas)
+const CAMPOS_WEB = [
+  { id: "n", peso: 3, get: p => p.nombre },
+  { id: "c", peso: 1.6, get: p => [p.categoria, catNombre(p.categoria)] },
+  { id: "e", peso: 1.2, get: p => [p.calibre && `calibre ${p.calibre}`, p.calibre, p.medida, p.color] },
+];
+// Texto con las coincidencias resaltadas
+const Marca = ({ t, q }) => trozos(t, q).map((s, i) => s.hit ? <mark key={i}>{s.t}</mark> : <React.Fragment key={i}>{s.t}</React.Fragment>);
+const NUMEROS = ["", "Un", "Dos", "Tres", "Cuatro", "Cinco", "Seis"];
 
 const ROJO = "#E13E30";
 // Grupos de productos (mismos nombres que el Inventario del sistema). `f` = foto del grupo;
@@ -47,7 +60,7 @@ export default function WebPublica() {
   const [q, setQ] = useState("");
   const [calibre, setCalibre] = useState("");
   const [soloDisp, setSoloDisp] = useState(false);
-  const [orden, setOrden] = useState("nombre");
+  const [orden, setOrden] = useState("rel");
   const [limite, setLimite] = useState(24);
   const [prod, setProd] = useState(null);
   const [carrito, setCarrito] = useState({});
@@ -60,6 +73,9 @@ export default function WebPublica() {
   // Tipografías de marca (Archivo para títulos, Inter para texto)
   useEffect(() => {
     if (document.getElementById("fx-fonts")) return;
+    ["https://fonts.googleapis.com", "https://fonts.gstatic.com"].forEach(h => {
+      const p = document.createElement("link"); p.rel = "preconnect"; p.href = h; if (h.includes("gstatic")) p.crossOrigin = ""; document.head.appendChild(p);
+    });
     const l = document.createElement("link");
     l.id = "fx-fonts"; l.rel = "stylesheet";
     l.href = "https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800;900&family=Inter:wght@400;500;600;700&display=swap";
@@ -89,32 +105,43 @@ export default function WebPublica() {
   const waNum = (cfg.whatsapp || "").replace(/\D/g, "") || telefonosWa(sedes[0]?.telefono)[0] || "";
   const waTxt = "Hola, quiero cotizar con Mallas y Alambres Fox.";
 
-  // SEO básico + datos estructurados
+  // SEO: título, descripción, Open Graph, canonical y datos estructurados (solo con datos que ya están en la config)
   useEffect(() => {
-    document.title = `${cfg.titulo} | Fabricantes de malla eslabonada, PVC, postes y alambres en Bogotá`;
+    const titulo = `${cfg.titulo} | Fabricantes de malla eslabonada, malla PVC, postes y alambres en Bogotá`;
     const desc = "Fabricamos y distribuimos malla eslabonada, malla PVC, postes, tubería y alambres en Bogotá. Inventario en tiempo real y cotización inmediata.";
-    let m = document.querySelector('meta[name="description"]');
-    if (!m) { m = document.createElement("meta"); m.name = "description"; document.head.appendChild(m); }
-    m.content = desc;
+    document.title = titulo;
+    const meta = (attr, clave, valor) => {
+      let m = document.head.querySelector(`meta[${attr}="${clave}"]`);
+      if (!m) { m = document.createElement("meta"); m.setAttribute(attr, clave); document.head.appendChild(m); }
+      m.setAttribute("content", valor);
+    };
+    const url = location.origin + "/";
+    meta("name", "description", desc);
+    meta("property", "og:type", "website"); meta("property", "og:locale", "es_CO"); meta("property", "og:site_name", cfg.titulo);
+    meta("property", "og:title", titulo); meta("property", "og:description", desc); meta("property", "og:url", url);
+    meta("property", "og:image", location.origin + "/web/logo.png");
+    meta("name", "twitter:card", "summary");
+    let can = document.head.querySelector('link[rel="canonical"]');
+    if (!can) { can = document.createElement("link"); can.rel = "canonical"; document.head.appendChild(can); }
+    can.href = url;
     const ic = document.querySelector('link[rel="icon"]');
     if (ic) ic.href = "/web/favicon.png";
+    const tel = s => (telefonosWa(s.telefono)[0] || "").replace(/^57/, "+57");
+    const redes = [cfg.instagram, cfg.facebook].filter(Boolean);
     let ld = document.getElementById("fx-ld");
     if (!ld) { ld = document.createElement("script"); ld.id = "fx-ld"; ld.type = "application/ld+json"; document.head.appendChild(ld); }
     ld.textContent = JSON.stringify({
-      "@context": "https://schema.org", "@type": "HardwareStore", name: cfg.titulo, description: desc,
-      image: location.origin + "/web/logo.png", url: location.origin,
-      department: sedes.map(s => ({ "@type": "HardwareStore", name: s.nombre, telephone: (telefonosWa(s.telefono)[0] || "").replace(/^57/, "+57"), address: { "@type": "PostalAddress", streetAddress: s.direccion, addressLocality: "Bogotá", addressCountry: "CO" } })),
+      "@context": "https://schema.org", "@type": "HardwareStore", "@id": url + "#negocio", name: cfg.titulo, description: desc,
+      image: location.origin + "/web/logo.png", logo: location.origin + "/web/logo.png", url,
+      ...(cfg.email ? { email: cfg.email } : {}), ...(tel(sedes[0]) ? { telephone: tel(sedes[0]) } : {}),
+      ...(redes.length ? { sameAs: redes } : {}), areaServed: { "@type": "City", name: "Bogotá" },
+      address: { "@type": "PostalAddress", streetAddress: sedes[0].direccion, addressLocality: "Bogotá", addressCountry: "CO" },
+      department: sedes.map(s => ({ "@type": "HardwareStore", name: `${cfg.titulo} - ${s.nombre}`, ...(tel(s) ? { telephone: tel(s) } : {}), address: { "@type": "PostalAddress", streetAddress: s.direccion, addressLocality: "Bogotá", addressCountry: "CO" } })),
     });
-  }, [cfg.titulo, JSON.stringify(sedes)]);
+  }, [cfg.titulo, cfg.email, cfg.instagram, cfg.facebook, JSON.stringify(sedes)]);
 
-  // Animación de entrada al hacer scroll
-  useEffect(() => {
-    const els = raiz.current?.querySelectorAll(".rv:not(.in)") || [];
-    if (!("IntersectionObserver" in window)) { els.forEach(e => e.classList.add("in")); return; }
-    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.08 });
-    els.forEach(e => io.observe(e));
-    return () => io.disconnect();
-  });
+  // Aparición al hacer scroll (movimiento único, ver motion.jsx)
+  useReveal(raiz, cargando);
 
   // Grupos fijos de Fox (con su conteo real); si hay productos en otra categoría, se agrega al final
   const categorias = useMemo(() => {
@@ -126,16 +153,18 @@ export default function WebPublica() {
   }, [data.productos]);
   const calibres = useMemo(() => [...new Set(data.productos.filter(p => cat === "Todas" || p.categoria === cat).map(p => p.calibre).filter(Boolean))].sort((a, b) => parseFloat(a) - parseFloat(b)), [data.productos, cat]);
 
+  // Con texto escrito, el motor ordena por relevancia y tolera tildes, plurales, sinónimos y errores de dedo
   const visibles = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    let l = data.productos.filter(p =>
+    const hayQ = q.trim().length > 0;
+    const base = hayQ ? buscarEn(data.productos, CAMPOS_WEB, q, { limite: 100000 }).map(r => r.item) : data.productos;
+    let l = base.filter(p =>
       (cat === "Todas" || p.categoria === cat) &&
       (!calibre || p.calibre === calibre) &&
-      (!soloDisp || p.disponibilidad !== "bajo_pedido") &&
-      (!t || `${p.nombre} ${p.categoria} ${p.calibre} ${p.medida} ${p.color}`.toLowerCase().includes(t)));
+      (!soloDisp || p.disponibilidad !== "bajo_pedido"));
     if (orden === "precio-asc") l = [...l].sort((a, b) => (a.precio || 1e12) - (b.precio || 1e12));
-    if (orden === "precio-desc") l = [...l].sort((a, b) => (b.precio || 0) - (a.precio || 0));
-    return l;
+    else if (orden === "precio-desc") l = [...l].sort((a, b) => (b.precio || 0) - (a.precio || 0));
+    else if (orden === "nombre") l = [...l].sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), "es"));
+    return l;   // "rel": con texto, orden de relevancia; sin texto, el orden del catálogo
   }, [data.productos, cat, q, calibre, soloDisp, orden]);
   useEffect(() => { setLimite(24); }, [cat, q, calibre, soloDisp, orden]);
 
@@ -153,6 +182,17 @@ export default function WebPublica() {
   };
   const pedirChat = () => { setSolicitud({ n: Date.now(), texto: textoCot() }); setVerCarro(false); setChat(true); };
 
+  // Escape cierra ventanas y menú; el fondo no se desplaza con una ventana abierta
+  useEffect(() => {
+    const f = e => { if (e.key === "Escape") { setProd(null); setVerCarro(false); setMenu(false); } };
+    addEventListener("keydown", f);
+    return () => removeEventListener("keydown", f);
+  }, []);
+  useEffect(() => {
+    document.body.style.overflow = prod || verCarro ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [prod, verCarro]);
+
   const irCatalogo = c => { setCat(c); setCalibre(""); setMenu(false); setTimeout(() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" }), 30); };
 
   // Calculadora de cerramiento
@@ -165,8 +205,14 @@ export default function WebPublica() {
     setChat(true);
   };
 
-  const titulo = String(cfg.heroTitulo || "").split(/(\*[^*]+\*)/g).map((s, i) => /^\*.*\*$/.test(s) ? <em key={i}>{s.slice(1, -1)}</em> : s);
-  const imgHero = cfg.imagenHero || "/web/img/hero-rollos.jpg";
+  const tituloHero = String(cfg.heroTitulo || "").split(/(\*[^*]+\*)/g).map((s, i) => /^\*.*\*$/.test(s) ? <em key={i}>{s.slice(1, -1)}</em> : s);
+  const escenas = [
+    { k: "fab", corto: "Fabricantes", foto: cfg.imagenHero || "/web/img/hero-rollos.jpg", w: 2200, h: 1467, titulo: tituloHero, texto: cfg.heroSubtitulo, cta: "Ver catálogo", href: "catalogo" },
+    { k: "malla", corto: "Malla eslabonada", foto: "/web/img/malla.jpg", w: 1400, h: 933, titulo: "Malla eslabonada para cada proyecto", texto: "Galvanizada y recubierta en PVC. Consulta calibres, medidas y existencias al instante.", cta: "Ver mallas", cat: "Malla Eslabonada" },
+    { k: "postes", corto: "Postes y tubería", foto: "/web/img/tubos.jpg", w: 1400, h: 933, titulo: "Postes y tubería para armar tu cerramiento", texto: "Todo lo que necesitas para cercar, con asesoría para elegir el material correcto.", cta: "Ver postes", cat: "Postes" },
+    { k: "prod", corto: "Producción propia", foto: "/web/img/produccion.jpg", w: 1600, h: 1067, titulo: "Producción propia en Bogotá", texto: "Controlamos calibre, medida y acabado desde la máquina.", cta: "Conócenos", href: "nosotros" },
+  ];
+  const verEscena = e => e.cat ? irCatalogo(e.cat) : document.getElementById(e.href)?.scrollIntoView({ behavior: "smooth" });
 
   return (
     <div className="fx" ref={raiz}>
@@ -183,8 +229,8 @@ export default function WebPublica() {
 
       <header className="hd">
         <div className="wrap">
-          <a href="#inicio" className="logo"><img src="/web/logo.png" alt={cfg.titulo} /></a>
-          <nav className={"nav" + (menu ? " open" : "")}>
+          <a href="#inicio" className="logo"><img src="/web/logo.png" alt={cfg.titulo} width="150" height="46" /></a>
+          <nav id="menu-nav" aria-label="Principal" className={"nav" + (menu ? " open" : "")}>
             <a href="#categorias" onClick={() => setMenu(false)}>Categorías</a>
             <a href="#catalogo" onClick={() => setMenu(false)}>Catálogo</a>
             <a href="#cotizador" onClick={() => setMenu(false)}>Calcula tu cerca</a>
@@ -193,38 +239,19 @@ export default function WebPublica() {
           </nav>
           <div className="acts">
             {waNum && <a className="btn wa sm" href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer"><Ico d={I.wa} size={18} /> WhatsApp</a>}
-            <button className="btn red sm cot-btn" onClick={() => setVerCarro(true)}>Cotización {nCot > 0 && <span className="n">{nCot}</span>}</button>
-            <button className="burger" onClick={() => setMenu(m => !m)} aria-label="Menú">{menu ? "×" : "☰"}</button>
+            <button className="btn red sm cot-btn" onClick={() => setVerCarro(true)}>Cotización {nCot > 0 && <span className="n" aria-label={`${nCot} en la cotización`}>{nCot}</span>}</button>
+            <button className="burger" onClick={() => setMenu(m => !m)} aria-label={menu ? "Cerrar menú" : "Abrir menú"} aria-expanded={menu} aria-controls="menu-nav">{menu ? "×" : "☰"}</button>
           </div>
         </div>
       </header>
 
-      <section className="hero" id="inicio">
-        <div className="wrap grid">
-          <div className="rv">
-            <span className="eyebrow">Mallas &amp; Alambres Fox · Bogotá</span>
-            <h1>{titulo}</h1>
-            <p className="sub">{cfg.heroSubtitulo}</p>
-            <div className="ctas">
-              <a href="#catalogo" className="btn red">Ver catálogo <Ico d={I.arrow} size={18} /></a>
-              <button className="btn line" onClick={() => setChat(true)}>Hablar con un asesor</button>
-            </div>
-          </div>
-          <div className="media rv">
-            <div className="sq" />
-            <div className="main"><img src={imgHero} alt="Rollos de malla eslabonada galvanizada y en PVC verde" fetchpriority="high" /></div>
-            <div className="mini"><img src="/web/img/operario.jpg" alt="Operario en la línea de producción" loading="lazy" /></div>
-            <div className="tag"><b>100%</b>producción propia</div>
-          </div>
-        </div>
-        <div className="band" />
-      </section>
+      <Hero escenas={escenas} onVer={verEscena} onChat={() => setChat(true)} />
 
       <section className="stats">
         <div className="wrap">
           {[
             [I.fab, "Fabricantes directos", "Producción propia en Bogotá"],
-            [I.pin, "Dos sedes en Bogotá", sedes.map(s => s.nombre.replace(/^Sede /, "")).join(" · ")],
+            [I.pin, `${NUMEROS[sedes.length] || sedes.length} sede${sedes.length === 1 ? "" : "s"} en Bogotá`, sedes.map(s => s.nombre.replace(/^Sede /, "")).join(" · ")],
             [I.box, "Inventario en vivo", "Disponibilidad actualizada"],
             [I.chat, "Cotiza en minutos", "Chat y WhatsApp con asesores"],
           ].map(([ic, t, s], i) => (
@@ -233,13 +260,13 @@ export default function WebPublica() {
         </div>
       </section>
 
-      <section className="sec" id="categorias">
+      <section className="sec" id="categorias" aria-labelledby="t-cat">
         <div className="wrap">
-          <div className="rv"><span className="eyebrow">Productos</span><h2 className="h2">Todo para tu cerramiento</h2><p className="lead">Elige una categoría y mira lo que tenemos disponible ahora mismo.</p></div>
+          <div className="rv"><span className="eyebrow">Productos</span><h2 className="h2" id="t-cat">Todo para tu cerramiento</h2><p className="lead">Elige una categoría y mira lo que tenemos disponible ahora mismo.</p></div>
           <div className="cats">
             {categorias.map((c, i) => (
               <button key={c.n} className={"cat rv" + (c.f ? "" : " nofoto")} style={{ transitionDelay: `${i * 60}ms` }} onClick={() => c.c ? irCatalogo(c.n) : setChat(true)}>
-                {c.f ? <img src={c.f} alt={catNombre(c.n)} loading="lazy" /> : <span className="nf" aria-hidden="true" />}
+                {c.f ? <img src={c.f} alt={catNombre(c.n)} width="400" height="340" loading="lazy" decoding="async" /> : <span className="nf" aria-hidden="true" />}
                 <span className="go"><Ico d={I.arrow} size={18} /></span>
                 <div className="t"><h3>{catNombre(c.n)}</h3><span className="c">{c.c ? `${c.c} producto${c.c > 1 ? "s" : ""}` : "Cotiza con un asesor"}</span></div>
               </button>
@@ -273,18 +300,24 @@ export default function WebPublica() {
             </aside>
             <div>
               <div className="toolbar">
-                <input className="inp" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar producto, calibre, medida…" />
-                <select className="inp" value={orden} onChange={e => setOrden(e.target.value)}>
-                  <option value="nombre">Ordenar: nombre</option><option value="precio-asc">Menor precio</option><option value="precio-desc">Mayor precio</option>
+                <div className="busq" role="search">
+                  <input className="inp" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar producto, calibre, medida…" aria-label="Buscar en el catálogo" autoComplete="off" spellCheck="false" />
+                  {q && <button type="button" className="busq-x" aria-label="Borrar búsqueda" onClick={() => setQ("")}>×</button>}
+                </div>
+                <select className="inp" value={orden} onChange={e => setOrden(e.target.value)} aria-label="Ordenar productos">
+                  <option value="rel">{q.trim() ? "Más relevantes" : "Orden del catálogo"}</option><option value="nombre">Nombre (A-Z)</option><option value="precio-asc">Menor precio</option><option value="precio-desc">Mayor precio</option>
                 </select>
               </div>
               {cargando && <div className="count">Cargando catálogo…</div>}
               {errCat && <div className="count" style={{ color: "#b91c1c" }}>{errCat}</div>}
-              {!cargando && !errCat && <div className="count">{visibles.length} producto{visibles.length === 1 ? "" : "s"}</div>}
+              {!cargando && !errCat && <div className="count" role="status" aria-live="polite">{visibles.length} producto{visibles.length === 1 ? "" : "s"}{q.trim() ? <> para «<b>{q.trim()}</b>»</> : null}{visibles.length > limite ? ` · mostrando ${limite}` : ""}</div>}
               {!cargando && !errCat && visibles.length === 0 && (
                 <div style={{ background: "#fff", border: "1px solid var(--line)", borderRadius: 6, padding: 36, textAlign: "center" }}>
                   <p style={{ margin: "0 0 16px" }}>No encontramos productos con esos filtros. Cuéntanos qué necesitas y te cotizamos a la medida.</p>
-                  <button className="btn red" onClick={() => setChat(true)}>Hablar con un asesor</button>
+                  <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+                    {(q || calibre || soloDisp || cat !== "Todas") && <button className="btn line" onClick={() => { setQ(""); setCalibre(""); setSoloDisp(false); setCat("Todas"); }}>Quitar filtros</button>}
+                    <button className="btn red" onClick={() => setChat(true)}>Hablar con un asesor</button>
+                  </div>
                 </div>
               )}
               <div className="pgrid">
@@ -295,13 +328,13 @@ export default function WebPublica() {
                     <article key={p.id} className="pc">
                       <button className="ph" onClick={() => setProd(p)} aria-label={`Ver ${p.nombre}`}>
                         <span className={"badge " + d.cls}>{d.t}</span>
-                        {p.imagen ? <img className="foto" src={p.imagen} alt={p.nombre} loading="lazy" />
+                        {p.imagen ? <img className="foto" src={p.imagen} alt={p.nombre} width="400" height="300" loading="lazy" decoding="async" />
                           : <div className="spec"><div className="k">{p.calibre ? `Cal ${p.calibre}` : catNombre(p.categoria)}</div><div className="m">{p.medida || p.color || catNombre(p.categoria)}</div></div>}
                       </button>
                       <div className="bd">
                         <div className="ct">{catNombre(p.categoria)}</div>
-                        <button className="nm" onClick={() => setProd(p)}>{p.nombre}</button>
-                        {spec && <div style={{ fontSize: 13, color: "var(--mut)" }}>{spec}</div>}
+                        <button className="nm" onClick={() => setProd(p)}><Marca t={p.nombre} q={q} /></button>
+                        {spec && <div className="spc"><Marca t={spec} q={q} /></div>}
                         <div className="pr">{p.precio ? <>{money(p.precio)} <small>/ {p.unidad}</small></> : <span className="cq">Precio por cotización</span>}</div>
                         <button className="btn dark sm" onClick={() => cambiar(p.id, 1)}>{carrito[p.id] ? `En cotización (${carrito[p.id]}) · +1` : "Agregar a cotización"}</button>
                       </div>
@@ -309,7 +342,12 @@ export default function WebPublica() {
                   );
                 })}
               </div>
-              {visibles.length > limite && <button className="btn line vermas" onClick={() => setLimite(l => l + 24)}>Ver más productos</button>}
+              {visibles.length > limite && (
+                <div className="vermas">
+                  <button className="btn line" onClick={() => setLimite(l => l + 24)}>Ver más productos</button>
+                  <button className="btn dark" onClick={() => setLimite(visibles.length)}>Mostrar los {visibles.length}</button>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -351,8 +389,8 @@ export default function WebPublica() {
       <section className="sec gray" id="nosotros">
         <div className="wrap about">
           <div className="ph rv">
-            <div className="a"><img src="/web/img/produccion.jpg" alt="Línea de producción de malla eslabonada" loading="lazy" /></div>
-            <div className="b"><img src="/web/img/tubos.jpg" alt="Tubería galvanizada en inventario" loading="lazy" /></div>
+            <div className="a"><img src="/web/img/produccion.jpg" alt="Línea de producción de malla eslabonada" width="1600" height="1067" loading="lazy" decoding="async" /></div>
+            <div className="b"><img src="/web/img/tubos.jpg" alt="Tubería galvanizada en inventario" width="1400" height="933" loading="lazy" decoding="async" /></div>
           </div>
           <div className="rv">
             <span className="eyebrow">Nosotros</span>
@@ -370,7 +408,7 @@ export default function WebPublica() {
 
       <section className="sec" id="sedes">
         <div className="wrap">
-          <div className="rv"><span className="eyebrow">Sedes</span><h2 className="h2">Visítanos en Bogotá</h2><p className="lead">Dos puntos de atención con inventario y asesores.</p></div>
+          <div className="rv"><span className="eyebrow">Sedes</span><h2 className="h2">Visítanos en Bogotá</h2><p className="lead">{sedes.length > 1 ? `${NUMEROS[sedes.length] || sedes.length} puntos` : "Un punto"} de atención con inventario y asesores.</p></div>
           <div className="sedes">
             {sedes.map((s, i) => {
               const tels = telefonosWa(s.telefono);
@@ -381,7 +419,7 @@ export default function WebPublica() {
                     <h3>{s.nombre}</h3>
                     <div className="ln"><i><Ico d={I.pin} size={18} /></i><span>{s.direccion}, {cfg.ciudad.split(",")[0]}</span></div>
                     <div className="ln"><i><Ico d={I.tel} size={18} /></i><span>{s.telefono}</span></div>
-                    {s.horario && <div className="ln"><i>🕒</i><span>{s.horario}</span></div>}
+                    {s.horario && <div className="ln"><i aria-hidden="true">🕒</i><span>{s.horario}</span></div>}
                     <div className="acts">
                       <a className="btn red sm" href={mapaRuta(s.direccion, cfg.ciudad)} target="_blank" rel="noreferrer">Cómo llegar</a>
                       {tels[0] && <a className="btn wa sm" href={waLink(tels[0], `Hola, escribo desde la web. Quiero información de la ${s.nombre}.`)} target="_blank" rel="noreferrer">WhatsApp</a>}
@@ -398,7 +436,7 @@ export default function WebPublica() {
       <footer className="ft">
         <div className="wrap">
           <div className="cols">
-            <div><img className="lg" src="/web/logo.png" alt={cfg.titulo} /><p style={{ fontSize: 14, maxWidth: 320 }}>Fabricantes de malla eslabonada, malla PVC, postes, tubería y alambres en Bogotá.</p></div>
+            <div><img className="lg" src="/web/logo.png" alt={cfg.titulo} width="162" height="54" loading="lazy" /><p style={{ fontSize: 14, maxWidth: 320 }}>Fabricantes de malla eslabonada, malla PVC, postes, tubería y alambres en Bogotá.</p></div>
             <div><h4>Navegación</h4><a href="#categorias">Categorías</a><a href="#catalogo">Catálogo</a><a href="#cotizador">Calcula tu cerca</a><a href="#nosotros">Nosotros</a><a href="#sedes">Sedes</a></div>
             <div><h4>Contacto</h4>{waNum && <a href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer">WhatsApp</a>}{cfg.email && <a href={`mailto:${cfg.email}`}>{cfg.email}</a>}{cfg.instagram && <a href={cfg.instagram} target="_blank" rel="noreferrer">Instagram</a>}{cfg.facebook && <a href={cfg.facebook} target="_blank" rel="noreferrer">Facebook</a>}<a href="#" onClick={e => { e.preventDefault(); setChat(true); }}>Chat con un asesor</a></div>
             <div><h4>Sedes</h4>{sedes.map(s => <a key={s.nombre} href="#sedes">{s.nombre}<br /><span style={{ fontSize: 12, color: "#8a8789" }}>{s.direccion}</span></a>)}</div>
@@ -412,8 +450,8 @@ export default function WebPublica() {
 
       {prod && (
         <div className="ov" onClick={() => setProd(null)}>
-          <div className="pm" onClick={e => e.stopPropagation()} role="dialog" aria-label={prod.nombre}>
-            <div className="im"><img src={prod.imagen || fotoCategoria(prod.categoria)} alt={prod.nombre} /></div>
+          <div className="pm" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={prod.nombre}>
+            <div className="im"><img src={prod.imagen || fotoCategoria(prod.categoria)} alt={prod.nombre} width="800" height="600" decoding="async" /></div>
             <div className="info">
               <button className="x" onClick={() => setProd(null)} aria-label="Cerrar">×</button>
               <div className="eyebrow" style={{ marginBottom: 0 }}>{catNombre(prod.categoria)}</div>
@@ -423,7 +461,7 @@ export default function WebPublica() {
                   .filter(r => r[1]).map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
               </tbody></table>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-                <div className="qty"><button onClick={() => cambiar(prod.id, -1)}>−</button><input readOnly value={carrito[prod.id] || 0} /><button onClick={() => cambiar(prod.id, 1)}>+</button></div>
+                <div className="qty"><button aria-label="Quitar uno" onClick={() => cambiar(prod.id, -1)}>−</button><input readOnly aria-label="Cantidad" value={carrito[prod.id] || 0} /><button aria-label="Agregar uno" onClick={() => cambiar(prod.id, 1)}>+</button></div>
                 <button className="btn red" onClick={() => { if (!carrito[prod.id]) cambiar(prod.id, 1); setProd(null); setVerCarro(true); }}>Agregar a cotización</button>
               </div>
               {waNum && <a className="btn wa sm" style={{ marginTop: 14 }} href={waLink(waNum, `Hola, me interesa: ${prod.nombre}`)} target="_blank" rel="noreferrer">Consultar por WhatsApp</a>}
@@ -434,7 +472,7 @@ export default function WebPublica() {
 
       {verCarro && (
         <div className="ov right" onClick={() => setVerCarro(false)}>
-          <div className="drawer" onClick={e => e.stopPropagation()}>
+          <div className="drawer" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Tu cotización">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <h3>Tu cotización</h3>
               <button onClick={() => setVerCarro(false)} style={{ background: "none", border: 0, fontSize: 30, color: "var(--ink)" }} aria-label="Cerrar">×</button>
@@ -444,9 +482,9 @@ export default function WebPublica() {
               <div key={p.id} className="ln-c">
                 <div className="nm">{p.nombre}</div>
                 <div className="ctl">
-                  <div className="qty"><button onClick={() => cambiar(p.id, -1)}>−</button>
-                    <input value={n} inputMode="numeric" onChange={e => setCarrito(c => ({ ...c, [p.id]: Math.max(0, parseInt(e.target.value) || 0) }))} />
-                    <button onClick={() => cambiar(p.id, 1)}>+</button></div>
+                  <div className="qty"><button aria-label="Quitar uno" onClick={() => cambiar(p.id, -1)}>−</button>
+                    <input aria-label={`Cantidad de ${p.nombre}`} value={n} inputMode="numeric" onChange={e => setCarrito(c => ({ ...c, [p.id]: Math.max(0, parseInt(e.target.value) || 0) }))} />
+                    <button aria-label="Agregar uno" onClick={() => cambiar(p.id, 1)}>+</button></div>
                   <span style={{ color: "var(--mut)", fontSize: 13 }}>{p.unidad}</span>
                   <span style={{ marginLeft: "auto", fontWeight: 700, color: "var(--ink)" }}>{p.precio ? money(p.precio * n) : "A cotizar"}</span>
                 </div>
