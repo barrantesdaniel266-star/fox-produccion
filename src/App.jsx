@@ -20,6 +20,7 @@ import {
 } from "firebase/firestore";
 import { signInWithPopup, signOut } from "firebase/auth";
 import logoUrl from "./assets/logo.png";
+import Tablero from "./Tablero.jsx";
 import ChatTab from "./ChatTab.jsx";
 
 const RED="#E8262A", DARK="#1a1a1a", GREEN="#16a34a";
@@ -1089,6 +1090,7 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
 
   const movPendientes=movimientos.filter(m=>m.estado==="enviado"&&m.destino===user.sede&&!isG&&!isLogistica).length;
   const tabs=[
+    {id:"tablero",    label:"📊 Tablero",        count:0},
     {id:"machines",   label:"Máquinas",        count:activeItemCount},
     {id:"queue",      label:"Cola de Órdenes", count:queueOrders.length},
     {id:"history",    label:"Historial",       count:doneOrders.length},
@@ -1147,6 +1149,7 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
 
       <div style={{maxWidth:1280,margin:"0 auto",padding:16}}>
         <ErrorBoundary key={tab}>
+        {tab==="tablero"&&<Tablero user={user} orders={orders} remisiones={remisiones} inventario={inventario} movimientos={movimientos} conversaciones={conversaciones} clientes={clientes} H={TABLERO_H}/>}
         {tab==="machines"&&<MachinesTab machines={MACHINES} orders={orders} user={user} isG={isG} canProd={canProd}
           onItemClick={(ord,it,idx)=>canProd&&setModal({t:"complete",order:ord,item:it,itemIndex:idx})}
           onCompleteItem={(orden,idx)=>canProd&&completeItem(orden,idx)}
@@ -3134,6 +3137,9 @@ function KardexModal({prod,onClose}){
 // ═══ VENTAS / REMISIONES / COTIZACIONES ════════════════════
 const docFecha = ts => { const d=new Date(ts||Date.now()); const p=n=>String(n).padStart(2,"0"); return `${p(d.getDate())}/${p(d.getMonth()+1)}/${d.getFullYear()}`; };
 const cop = n => "$ "+(Number(n)||0).toLocaleString("es-CO");
+// Lo que el Tablero necesita del sistema (se pasa por prop para que Tablero.jsx no importe de App.jsx)
+const TABLERO_H = { normalizeItems, deriveOrderStatus, cantItem, esStockCliente, invCat, cop, SEDES, MACHINES, computeInventario,
+  labelProducto:id=>CATALOGO.find(p=>p.id===id)?.label||"", uCorta };
 // Quita textos "0 m" / "0 metros" que no aportan (p. ej. en postes)
 const sinCeroMetros = s => String(s==null?"":s).replace(/(^|[\s|·×x(])0(?:[.,]0+)?\s?(?:metros?|mts|mt|m)(?![\w²])\.?/gi,"$1").replace(/\|\s*\|/g,"|").replace(/\s{2,}/g," ").replace(/[\s|·×,-]+$/,"").trim();
 // En el impreso se omite la unidad de metros (m / m²) para no confundir

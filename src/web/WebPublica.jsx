@@ -49,6 +49,7 @@ const I = {
   chat: "M4 5h16v11H9l-5 4V5z",
   tel: "M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z",
   ok: "M5 12l4 4 10-10",
+  clock: ["M12 4a8 8 0 100 16 8 8 0 000-16z", "M12 8v4l3 2"],
   arrow: "M5 12h14M13 6l6 6-6 6",
   wa: ["M3 21l1.6-4.6A8.5 8.5 0 1112 20.5a8.4 8.4 0 01-4-1L3 21z", "M9 8.5c.5 3 2.5 5 5.5 6l1.2-1.4-1.9-1-.8.7a4 4 0 01-1.7-1.7l.7-.8-1-1.9L9 8.5z"],
 };
@@ -182,7 +183,7 @@ export default function WebPublica() {
     const x = { ...c }; if (n) x[id] = n; else delete x[id]; return x;
   });
   const textoCot = () => {
-    const l = lineas.map(({ p, n }) => `• ${n} ${p.unidad} — ${p.nombre}${p.precio ? ` (${money(p.precio)}/${p.unidad})` : " (a cotizar)"}`).join("\n");
+    const l = lineas.map(({ p, n }) => `• ${n} ${p.unidad}: ${p.nombre}${p.precio ? ` (${money(p.precio)}/${p.unidad})` : " (a cotizar)"}`).join("\n");
     return `Solicito cotización:\n${l}\n${total ? `Estimado referencial: ${money(total)}${sinPrecio ? " + ítems a cotizar" : ""}` : "Precios por confirmar"}`;
   };
   const pedirChat = () => {
@@ -217,7 +218,7 @@ export default function WebPublica() {
   const tituloHero = String(cfg.heroTitulo || "").split(/(\*[^*]+\*)/g).map((s, i) => /^\*.*\*$/.test(s) ? <em key={i}>{s.slice(1, -1)}</em> : s);
   const escenas = [
     { k: "fab", corto: "Fabricantes", foto: cfg.imagenHero || "/web/img/hero-rollos.jpg", w: 2200, h: 1467, titulo: tituloHero, texto: cfg.heroSubtitulo, cta: "Ver catálogo", href: "catalogo" },
-    { k: "malla", corto: "Malla eslabonada", foto: "/web/img/malla.jpg", w: 1400, h: 933, titulo: "Malla eslabonada para cada proyecto", texto: "Galvanizada y recubierta en PVC. Consulta calibres, medidas y existencias al instante.", cta: "Ver mallas", cat: "Malla Eslabonada" },
+    { k: "malla", corto: "Malla eslabonada", foto: "/web/img/malla.jpg", w: 1400, h: 933, titulo: "Malla eslabonada para cada proyecto", texto: "Galvanizada y recubierta en PVC. Consulta calibres, medidas y existencias en el catálogo.", cta: "Ver mallas", cat: "Malla Eslabonada" },
     { k: "postes", corto: "Postes y tubería", foto: "/web/img/tubos.jpg", w: 1400, h: 933, titulo: "Postes y tubería para armar tu cerramiento", texto: "Todo lo que necesitas para cercar, con asesoría para elegir el material correcto.", cta: "Ver postes", cat: "Postes" },
     { k: "prod", corto: "Producción propia", foto: "/web/img/produccion.jpg", w: 1600, h: 1067, titulo: "Producción propia en Bogotá", texto: "Controlamos calibre, medida y acabado desde la máquina.", cta: "Conócenos", href: "nosotros" },
   ];
@@ -263,7 +264,7 @@ export default function WebPublica() {
             [I.fab, "Fabricantes directos", "Producción propia en Bogotá"],
             [I.pin, `${NUMEROS[sedes.length] || sedes.length} sede${sedes.length === 1 ? "" : "s"} en Bogotá`, sedes.map(s => s.nombre.replace(/^Sede /, "")).join(" · ")],
             [I.box, "Inventario en vivo", "Disponibilidad actualizada"],
-            [I.chat, "Cotiza en minutos", "Chat y WhatsApp con asesores"],
+            [I.chat, "Cotiza por chat", "Un asesor confirma precio y despacho"],
           ].map(([ic, t, s], i) => (
             <div className="it" key={i}><div className="ic"><Ico d={ic} /></div><div><b>{t}</b><span>{s}</span></div></div>
           ))}
@@ -272,7 +273,7 @@ export default function WebPublica() {
 
       <section className="sec" id="categorias" aria-labelledby="t-cat">
         <div className="wrap">
-          <div className="rv"><span className="eyebrow">Productos</span><h2 className="h2" id="t-cat">Todo para tu cerramiento</h2><p className="lead">Elige una categoría y mira lo que tenemos disponible ahora mismo.</p></div>
+          <div className="rv"><h2 className="h2" id="t-cat">Todo para tu cerramiento</h2><p className="lead">Elige una categoría y mira lo que tenemos disponible ahora mismo.</p></div>
           <div className="cats">
             {categorias.map((c, i) => (
               <button key={c.n} className={"cat rv" + (c.f ? "" : " nofoto")} style={{ transitionDelay: `${i * 60}ms` }} onClick={() => c.c ? irCatalogo(c.n) : setChat(true)}>
@@ -287,7 +288,7 @@ export default function WebPublica() {
 
       <section className="sec gray" id="catalogo">
         <div className="wrap">
-          <div className="rv"><span className="eyebrow">Catálogo</span><h2 className="h2">Disponibilidad en tiempo real</h2><p className="lead">Agrega lo que necesitas a tu cotización y un asesor confirma precio final, existencias y despacho.</p></div>
+          <div className="rv"><h2 className="h2">Existencias al día</h2><p className="lead">Agrega lo que necesitas a tu cotización y un asesor confirma precio final, existencias y despacho.</p></div>
           <div className="cat-layout">
             <aside className="side">
               <div className="grp">
@@ -365,19 +366,19 @@ export default function WebPublica() {
 
       <section className="sec" id="cotizador">
         <div className="wrap">
-          <div className="rv"><span className="eyebrow">Cotizador</span><h2 className="h2">Calcula los materiales de tu cerca</h2><p className="lead">Dinos cuántos metros vas a cercar y la altura. Te damos un estimado y un asesor lo confirma.</p></div>
+          <div className="rv"><h2 className="h2">Calcula los materiales de tu cerca</h2><p className="lead">Dinos cuántos metros vas a cercar y la altura. Te damos un estimado y un asesor lo confirma.</p></div>
           <div className="calc rv">
             <div className="f">
               <div style={{ marginBottom: 18 }}>
-                <label>Material</label>
-                <select className="inp" value={calc.tipo} onChange={e => setCalc({ ...calc, tipo: e.target.value })}>
+                <label htmlFor="calc-tipo">Material</label>
+                <select id="calc-tipo" className="inp" value={calc.tipo} onChange={e => setCalc({ ...calc, tipo: e.target.value })}>
                   {["Malla eslabonada", "Malla eslabonada recubierta en PVC", "Malla galvanizada"].map(t => <option key={t}>{t}</option>)}
                 </select>
               </div>
               <div className="row">
-                <div><label>Perímetro (m)</label><input className="inp" inputMode="decimal" value={calc.largo} onChange={e => setCalc({ ...calc, largo: e.target.value.replace(",", ".") })} placeholder="Ej: 40" /></div>
-                <div><label>Altura de malla</label>
-                  <select className="inp" value={calc.alto} onChange={e => setCalc({ ...calc, alto: e.target.value })}>
+                <div><label htmlFor="calc-largo">Perímetro (m)</label><input id="calc-largo" className="inp" inputMode="decimal" value={calc.largo} onChange={e => setCalc({ ...calc, largo: e.target.value.replace(",", ".") })} placeholder="Ej: 40" /></div>
+                <div><label htmlFor="calc-alto">Altura de malla</label>
+                  <select id="calc-alto" className="inp" value={calc.alto} onChange={e => setCalc({ ...calc, alto: e.target.value })}>
                     {["1", "1.2", "1.5", "1.8", "2", "2.5"].map(h => <option key={h} value={h}>{h} m</option>)}
                   </select>
                 </div>
@@ -386,8 +387,8 @@ export default function WebPublica() {
             </div>
             <div className="r">
               <div className="res">
-                <div><span>Área de malla</span><div className="big">{area || "—"}{area ? <small>m²</small> : null}</div></div>
-                <div><span>Postes aproximados</span><div className="big">{postes || "—"}{postes ? <small>unidades</small> : null}</div></div>
+                <div><span>Área de malla</span><div className="big">{area || "0"}<small>m²</small></div></div>
+                <div><span>Postes aproximados</span><div className="big">{postes || "0"}<small>unidades</small></div></div>
               </div>
               <button className="btn red" onClick={pedirCalc} disabled={!L}>Cotizar estos materiales</button>
               <div className="nota">Estimado referencial. El precio final y la disponibilidad los confirma un asesor.</div>
@@ -403,33 +404,32 @@ export default function WebPublica() {
             <div className="b"><img src="/web/img/tubos.jpg" alt="Tubería galvanizada en inventario" width="1400" height="933" loading="lazy" decoding="async" /></div>
           </div>
           <div className="rv">
-            <span className="eyebrow">Nosotros</span>
-            <h2 className="h2">Fabricamos lo que vendemos</h2>
+            <h2 className="h2">Fabricamos en Bogotá</h2>
             <p style={{ marginTop: 18 }}>{cfg.nosotros}</p>
             <ul className="checks">
-              {[["Producción propia", "Controlamos calibre, medida y acabado desde la máquina."], ["Asesoría técnica", "Te ayudamos a elegir el material correcto para tu proyecto."], ["Inventario real", "Lo que ves en el catálogo es lo que hay en bodega."]].map(([t, s]) => (
+              {[["Asesoría técnica", "Te ayudamos a elegir el material correcto para tu proyecto."], ["Inventario real", "Lo que ves en el catálogo es lo que hay en bodega."]].map(([t, s]) => (
                 <li key={t}><span className="ck"><Ico d={I.ok} size={15} sw={3} /></span><div><b>{t}</b><div style={{ fontSize: 15 }}>{s}</div></div></li>
               ))}
             </ul>
-            <a href="#sedes" className="btn dark">Visítanos <Ico d={I.arrow} size={18} /></a>
+            <a href="#sedes" className="btn dark">Ver sedes y horarios</a>
           </div>
         </div>
       </section>
 
       <section className="sec" id="sedes">
         <div className="wrap">
-          <div className="rv"><span className="eyebrow">Sedes</span><h2 className="h2">Visítanos en Bogotá</h2><p className="lead">{sedes.length > 1 ? `${NUMEROS[sedes.length] || sedes.length} puntos` : "Un punto"} de atención con inventario y asesores.</p></div>
+          <div className="rv"><h2 className="h2">Visítanos en Bogotá</h2><p className="lead">{sedes.length > 1 ? `${NUMEROS[sedes.length] || sedes.length} puntos` : "Un punto"} de atención con inventario y asesores.</p></div>
           <div className="sedes">
             {sedes.map((s, i) => {
               const tels = telefonosWa(s.telefono);
               return (
                 <div className="sede rv" key={i}>
-                  <iframe title={`Mapa ${s.nombre}`} src={mapaEmbed(s.direccion, cfg.ciudad)} loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen />
+                  <iframe width="600" height="300" title={`Mapa ${s.nombre}`} src={mapaEmbed(s.direccion, cfg.ciudad)} loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen />
                   <div className="bd">
                     <h3>{s.nombre}</h3>
                     <div className="ln"><i><Ico d={I.pin} size={18} /></i><span>{s.direccion}, {cfg.ciudad.split(",")[0]}</span></div>
                     <div className="ln"><i><Ico d={I.tel} size={18} /></i><span>{s.telefono}</span></div>
-                    {s.horario && <div className="ln"><i aria-hidden="true">🕒</i><span>{s.horario}</span></div>}
+                    {s.horario && <div className="ln"><i><Ico d={I.clock} size={18} /></i><span>{s.horario}</span></div>}
                     <div className="acts">
                       <a className="btn red sm" href={mapaRuta(s.direccion, cfg.ciudad)} target="_blank" rel="noreferrer">Cómo llegar</a>
                       {tels[0] && <a className="btn wa sm" href={waLink(tels[0], `Hola, escribo desde la web. Quiero información de la ${s.nombre}.`)} target="_blank" rel="noreferrer">WhatsApp</a>}
@@ -447,8 +447,7 @@ export default function WebPublica() {
         <div className="wrap">
           <div className="cols">
             <div><img className="lg" src="/web/logo.png" alt={cfg.titulo} width="162" height="54" loading="lazy" /><p style={{ fontSize: 14, maxWidth: 320 }}>Fabricantes de malla eslabonada, malla PVC, postes, tubería y alambres en Bogotá.</p></div>
-            <div><h4>Navegación</h4><a href="#categorias">Categorías</a><a href="#catalogo">Catálogo</a><a href="#cotizador">Calcula tu cerca</a><a href="#nosotros">Nosotros</a><a href="#sedes">Sedes</a></div>
-            <div><h4>Contacto</h4>{waNum && <a href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer">WhatsApp</a>}{cfg.email && <a href={`mailto:${cfg.email}`}>{cfg.email}</a>}{cfg.instagram && <a href={cfg.instagram} target="_blank" rel="noreferrer">Instagram</a>}{cfg.facebook && <a href={cfg.facebook} target="_blank" rel="noreferrer">Facebook</a>}<a href="#" onClick={e => { e.preventDefault(); setChat(true); }}>Chat con un asesor</a></div>
+                        <div><h4>Contacto</h4>{waNum && <a href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer">WhatsApp</a>}{cfg.email && <a href={`mailto:${cfg.email}`}>{cfg.email}</a>}{cfg.instagram && <a href={cfg.instagram} target="_blank" rel="noreferrer">Instagram</a>}{cfg.facebook && <a href={cfg.facebook} target="_blank" rel="noreferrer">Facebook</a>}<a href="#" onClick={e => { e.preventDefault(); setChat(true); }}>Chat con un asesor</a></div>
             <div><h4>Sedes</h4>{sedes.map(s => <a key={s.nombre} href="#sedes">{s.nombre}<br /><span style={{ fontSize: 12, color: "#8a8789" }}>{s.direccion}</span></a>)}</div>
           </div>
           <div className="cp"><span>© {new Date().getFullYear()} {cfg.titulo}. Todos los derechos reservados.</span><span>Bogotá, Colombia</span></div>
@@ -502,7 +501,7 @@ export default function WebPublica() {
             ))}
             {lineas.length > 0 && (
               <div style={{ marginTop: 18 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "Archivo,sans-serif", fontWeight: 800, fontSize: 22, color: "var(--ink)" }}><span>Estimado</span><span>{total ? money(total) : "—"}</span></div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "Archivo,sans-serif", fontWeight: 800, fontSize: 22, color: "var(--ink)" }}><span>Estimado</span><span>{total ? money(total) : "Por cotizar"}</span></div>
                 <p style={{ fontSize: 12, color: "var(--mut)", margin: "6px 0 18px" }}>Valor referencial con IVA incluido{sinPrecio ? ", sin los ítems por cotizar" : ""}. Un asesor confirma precio final, existencias y despacho.</p>
                 <div style={{ display: "grid", gap: 10 }}>
                   <button className="btn red" onClick={pedirChat}>Enviar a un asesor (chat)</button>
