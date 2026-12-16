@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { db, auth, googleProvider, microsoftProvider, mensajeError } from "./firebase.js";
+import ErrorBoundary from "./ErrorBoundary.jsx";
 import { useAtrasCierra, enlazarTabs, irATab } from "./nav.js";
 import { filtrarPorTexto, coincidencias, CAMPOS_CLIENTE, CAMPOS_DOC, camposOrden, camposInventario } from "./buscador.js";
 // Campos de búsqueda (constantes: el índice se arma una vez por lista). Todo buscador del sistema usa el motor unificado.
@@ -1134,7 +1135,7 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
       </div>
 
       <div style={{background:"#fff",borderBottom:"1px solid #e2e8f0"}}>
-        <div style={{maxWidth:1280,margin:"0 auto",padding:"0 16px",display:"flex"}}>
+        <div className="fx-tabs" style={{maxWidth:1280,margin:"0 auto",padding:"0 16px",display:"flex"}}>
           {tabs.map(t=>(
             <button key={t.id} onClick={()=>irATab(t.id,tab,setTab)} style={{padding:"12px 14px",fontSize:14,fontWeight:600,border:"none",background:"none",cursor:"pointer",borderBottom:tab===t.id?`2px solid ${RED}`:"2px solid transparent",color:tab===t.id?RED:"#64748b",display:"flex",alignItems:"center",gap:6,whiteSpace:"nowrap"}}>
               {t.label}
@@ -1145,6 +1146,7 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
       </div>
 
       <div style={{maxWidth:1280,margin:"0 auto",padding:16}}>
+        <ErrorBoundary key={tab}>
         {tab==="machines"&&<MachinesTab machines={MACHINES} orders={orders} user={user} isG={isG} canProd={canProd}
           onItemClick={(ord,it,idx)=>canProd&&setModal({t:"complete",order:ord,item:it,itemIndex:idx})}
           onCompleteItem={(orden,idx)=>canProd&&completeItem(orden,idx)}
@@ -1188,6 +1190,7 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
           onQuickEdit={canEditDatos?(o=>setModal({t:"quickEdit",order:o})):null}
           onPasarInv={!isViewer?(o=>setModal({t:"pasarInv",order:o})):null}
           onSetEntrega={canDeliver?setEntrega:null}/>}
+        </ErrorBoundary>
       </div>
 
       {modal?.t==="new"         &&<NewOrderModal    user={user} orders={orders} clientes={clientes} remisionOpts={remisionOpts} inventario={inventario} onClose={()=>setModal(null)} onCreate={createOrder}/>}
@@ -2003,7 +2006,7 @@ function Modal({title,onClose,children,maxWidth=560}){
   useEffect(()=>{ const k=e=>{ if(e.key==="Escape") onClose(); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[]);
   return(
     <div role="dialog" aria-modal="true" aria-label={title} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:16}}>
-      <div style={{background:"#fff",borderRadius:20,width:"100%",maxWidth,maxHeight:"92vh",overflowY:"auto",boxShadow:"0 25px 60px rgba(0,0,0,.4)",animation:"fadeIn .15s ease"}}>
+      <div className="fx-modal" style={{background:"#fff",borderRadius:20,width:"100%",maxWidth,maxHeight:"92vh",overflowY:"auto",boxShadow:"0 25px 60px rgba(0,0,0,.4)",animation:"fadeIn .15s ease"}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"20px 24px 16px",borderBottom:"1px solid #f1f5f9"}}>
           <h3 style={{margin:0,fontSize:17,fontWeight:700,color:"#1e293b"}}>{title}</h3>
           <button onClick={onClose} style={{background:"#f1f5f9",border:"none",borderRadius:8,width:32,height:32,cursor:"pointer",fontSize:18,color:"#64748b",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:700}}>×</button>

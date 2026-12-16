@@ -1,0 +1,38 @@
+/* Capa visual y operativa del sistema interno (no cambia la lógica; solo accesibilidad, táctil y móvil). */
+:root { --fox-rojo:#E13E30; --fox-negro:#231f20; }
+html { -webkit-text-size-adjust: 100%; }
+body { text-rendering: optimizeLegibility; -webkit-tap-highlight-color: transparent; }
+
+/* Foco visible para teclado (los estilos en línea no lo traen) */
+button:focus-visible, a:focus-visible, select:focus-visible, [role="button"]:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--fox-rojo); outline-offset: 2px;
+}
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--fox-rojo); outline-offset: 0; border-color: var(--fox-rojo) !important; }
+
+/* Respuesta al toque/clic */
+button { transition: filter .12s ease, transform .08s ease; }
+button:not(:disabled):hover { filter: brightness(.97); }
+button:not(:disabled):active { transform: scale(.98); }
+button:disabled { cursor: not-allowed; }
+
+/* Barra de pestañas: una sola línea con desplazamiento horizontal (antes se salía de la pantalla en celular) */
+.fx-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.fx-tabs::-webkit-scrollbar { display: none; }
+.fx-tabs > button { white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; }
+
+/* Ventanas: en celular ocupan casi toda la pantalla y se pueden desplazar */
+.fx-modal { overscroll-behavior: contain; }
+@media (max-width: 640px) {
+  .fx-modal { max-height: 96vh !important; border-radius: 16px !important; }
+  /* 16 px evita que iOS haga zoom al tocar un campo */
+  input, select, textarea { font-size: 16px !important; }
+  button { min-height: 40px; }
+}
+
+/* Tablas largas y selectores de fecha no rompen el diseño */
+input[type="date"], input[type="number"] { min-width: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+@media print { .fx-tabs, button { display: none !important; } }
