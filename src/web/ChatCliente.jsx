@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { signInAnonymously } from "firebase/auth";
 import { collection, doc, setDoc, getDoc, onSnapshot, query, where } from "firebase/firestore";
 import { db, auth } from "../firebase.js";
+import { TarjetaDoc } from "../chatDoc.jsx";
 import { soloHora, conDias, sonar, TextoEnlaces, TarjetaProducto, ESTILOS_CHAT } from "../chatComun.jsx";
 
 // Chat del visitante con las asesoras. Sesión anónima de Firebase (invisible); la conversación
@@ -224,7 +225,7 @@ export default function ChatCliente({ abierto, setAbierto, solicitud, color }) {
                   : (
                     <div key={m.id} className="fxc-msg" style={{ alignSelf: m.de === "cliente" ? "flex-end" : "flex-start", background: m.de === "cliente" ? color : "#fff", color: m.de === "cliente" ? "#fff" : "#0f172a", opacity: m._estado ? .8 : 1 }}>
                       {m.de !== "cliente" && <small style={{ color: "#64748b" }}>{m.de === "agente" ? "Asistente Fox" : (m.vendedoraName || "Asesora")}</small>}
-                      {m.tipo === "producto" && m.prod ? <TarjetaProducto p={m.prod} color={color} /> : <TextoEnlaces texto={m.texto} oscuro={m.de === "cliente"} />}
+                      {m.tipo === "documento" && m.doc ? <TarjetaDoc d={m.doc} color={color} /> : m.tipo === "producto" && m.prod ? <TarjetaProducto p={m.prod} color={color} /> : <TextoEnlaces texto={m.texto} oscuro={m.de === "cliente"} />}
                       <time>
                         {m._estado === "enviando" ? "Enviando…" : m._estado === "error" ? <>No enviado <button type="button" className="fxc-reint" onClick={() => intentar(pend.find(p => p.id === m.id))}>Reintentar</button></> : <>{soloHora(m.ts)}{m.de === "cliente" ? " ✓" : ""}</>}
                       </time>
