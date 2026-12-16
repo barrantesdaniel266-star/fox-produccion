@@ -78,6 +78,11 @@ export const ESTILOS_CHAT = `
 .fxc-prod{display:flex;gap:10px;align-items:center;background:#fff;color:#231f20;border-radius:10px;padding:8px;min-width:200px}
 .fxc-prod img{width:56px;height:56px;object-fit:cover;border-radius:8px;flex:none}
 .fxc-prod b{display:block;font-size:14px}.fxc-prod span{display:block;font-size:12px;color:#64748b}.fxc-prod strong{font-size:14px}
+.fxc-doc{background:#fff;color:#231f20;border-radius:10px;padding:10px;min-width:220px;border:1px solid #e2e8f0}
+.fxc-doc-top{display:flex;gap:8px;align-items:center;font-size:13px}.fxc-doc-top span{color:#fff;border-radius:999px;padding:1px 10px;font-size:11.5px;font-weight:800}
+.fxc-doc-tot{font-size:20px;font-weight:800;margin:4px 0 0}.fxc-doc-met{font-size:12px;color:#64748b}
+.fxc-doc details{margin-top:6px;font-size:12.5px}.fxc-doc summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700;color:#475569}
+.fxc-doc-it{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid #f1f5f9}.fxc-doc-it b{white-space:nowrap}
 .fxc-dia{align-self:center;font-size:11.5px;font-weight:700;color:#475569;background:#e2e8f0;border-radius:999px;padding:2px 12px}
 .fxc-msg{max-width:85%;border-radius:14px;padding:8px 12px;font-size:14.5px;line-height:1.35;white-space:pre-wrap;word-break:break-word;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .fxc-msg time{display:block;font-size:10.5px;opacity:.65;text-align:right;margin-top:2px}

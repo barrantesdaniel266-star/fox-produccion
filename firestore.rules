@@ -81,6 +81,20 @@ service cloud.firestore {
           && convDe(request.resource.data.convId).clienteUid == request.auth.uid);
       allow update, delete: if false;     // el historial no se edita (contexto para el agente IA)
     }
+    // Nota interna y "quién atiende" de cada chat. SOLO equipo: va aparte de `conversaciones`
+    // porque el visitante puede leer su propio documento de conversación.
+    match /chatMeta/{convId} {
+      allow read: if esStaff();
+      allow create, update: if puedeEscribir()
+        && request.resource.data.keys().hasOnly(['nota','notaPor','notaTs','atiende','atiendeNombre','atiendeTs'])
+        && (!('nota' in request.resource.data) || (request.resource.data.nota is string && request.resource.data.nota.size() <= 2000))
+        && (!('notaPor' in request.resource.data) || (request.resource.data.notaPor is string && request.resource.data.notaPor.size() <= 80))
+        && (!('notaTs' in request.resource.data) || request.resource.data.notaTs is int)
+        && (!('atiende' in request.resource.data) || (request.resource.data.atiende is string && request.resource.data.atiende.size() <= 120))
+        && (!('atiendeNombre' in request.resource.data) || (request.resource.data.atiendeNombre is string && request.resource.data.atiendeNombre.size() <= 80))
+        && (!('atiendeTs' in request.resource.data) || request.resource.data.atiendeTs is int);
+      allow delete: if esGerencia();
+    }
     match /presencia/{email} {
       allow read: if puedeEscribir();
       allow write: if puedeEscribir() && correo() == email;
