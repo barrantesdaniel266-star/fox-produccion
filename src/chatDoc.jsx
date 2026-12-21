@@ -20,7 +20,7 @@ export const snapshotDoc = d => ({
     v: Math.round(i.valorTotal != null ? Number(i.valorTotal) || 0 : (Number(i.cantidad) || 0) * (Number(i.valorUnit) || 0)),
   })),
 });
-export const tipoDoc = d => d.tipo === "remision" ? "Remisión" : "Cotización";
+export const tipoDoc = d => d.tipo === "remision" ? "Venta · Remisión" : "Cotización";
 export const textoDoc = s => `📄 ${tipoDoc(s)} N° ${s.numero} · ${cop(s.total)}`;
 const fechaDoc = ts => ts ? new Date(ts).toLocaleDateString("es-CO", { timeZone: TZ, day: "2-digit", month: "short", year: "numeric" }) : "";
 export const ultimos10 = v => String(v || "").replace(/\D/g, "").slice(-10);

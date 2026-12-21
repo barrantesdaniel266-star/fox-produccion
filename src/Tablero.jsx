@@ -340,14 +340,14 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
           </div>
         )}
         <div style={grid}>
-          <Tile t="Ventas (total de remisiones)" v={cop(r.total)} nota={`${r.ventas.length} remisión${r.ventas.length === 1 ? "" : "es"}`} />
+          <Tile t="Ventas (remisiones)" v={cop(r.total)} nota={`${r.ventas.length} venta${r.ventas.length === 1 ? "" : "s"} (remisión${r.ventas.length === 1 ? "" : "es"})`} />
           <Tile t="Ticket promedio" v={cop(r.ventas.length ? r.total / r.ventas.length : 0)} />
           <Tile t="Por cobrar (cartera)" v={cop(r.cartera)} nota={`${r.nCartera} remisión${r.nCartera === 1 ? "" : "es"} con saldo`} alerta={r.cartera > 0} />
           <Tile t="Cotizaciones" v={num(r.cots.length)} nota={`${r.cotConvertidas} convertida${r.cotConvertidas === 1 ? "" : "s"} en remisión (${pct(r.cotConvertidas, r.cots.length)})`} />
         </div>
         <div style={grid2}>
-          <Panel t="Ventas en el tiempo" sub="Total de remisiones" ancho={2} archivo="ventas-en-el-tiempo"
-            tabla={{ cols: ["Período", "Remisiones", "Valor"], filas: r.serie.map(s => [s.largo, s.n, s.v]) }}>
+          <Panel t="Ventas en el tiempo" sub="Total de ventas (remisiones)" ancho={2} archivo="ventas-en-el-tiempo"
+            tabla={{ cols: ["Período", "Ventas (remisiones)", "Valor"], filas: r.serie.map(s => [s.largo, s.n, s.v]) }}>
             <Columnas serie={r.serie} fmt={cop} fmtEje={pesosCorto} />
           </Panel>
           <Panel t="Ventas por quien atendió" archivo="ventas-por-vendedor" tabla={{ cols: ["Atendió", "Valor"], filas: r.vend.map(x => [x.k, x.v]) }}>
@@ -363,7 +363,7 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
             {r.carteraCli.length ? <Barras filas={r.carteraCli} fmt={pesosCorto} max={8} /> : <Vacio t="Ningún cliente tiene saldo pendiente." />}
           </Panel>
         </div>
-      </> : <div style={grid}><Tile t="Remisiones registradas" v={num(r.ventas.length)} /></div>}
+      </> : <div style={grid}><Tile t="Ventas (remisiones) registradas" v={num(r.ventas.length)} /></div>}
 
       {/* ── Producción ── */}
       <div style={h2}>Producción · {nombrePeriodo}</div>

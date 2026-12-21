@@ -3329,19 +3329,19 @@ function VentasTab({remisiones,user,canProd,onNueva,onConvertir,onImprimir,onEdi
     <div>
       <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap",alignItems:"center"}}>
         <div style={{display:"flex",gap:6}}>
-          {[["todas","Todas"],["remisiones","Remisiones"],["cotizaciones","Cotizaciones"]].map(([v,l])=>(
+          {[["todas","Todas"],["remisiones","Ventas (remisiones)"],["cotizaciones","Cotizaciones"]].map(([v,l])=>(
             <button key={v} onClick={()=>setFiltro(v)} style={{background:filtro===v?"#1e293b":"#f8fafc",border:"1.5px solid",borderColor:filtro===v?"#1e293b":"#e2e8f0",borderRadius:8,padding:"6px 14px",cursor:"pointer",fontSize:13,fontWeight:600,color:filtro===v?"#fff":"#64748b"}}>{l}</button>
           ))}
         </div>
         <input style={{...inp,flex:1,minWidth:160}} placeholder="Buscar por N° o cliente..." value={q} onChange={e=>setQ(e.target.value)}/>
         {canProd&&<button onClick={()=>onNueva("cotizacion")} style={{...btnS,fontWeight:700}}>+ Cotización</button>}
-        {canProd&&<button onClick={()=>onNueva("remision")} style={btnR}>+ Nueva Remisión</button>}
+        {canProd&&<button onClick={()=>onNueva("remision")} style={btnR}>+ Nueva venta (remisión)</button>}
       </div>
       <div style={{fontSize:14,color:"#94a3b8",marginBottom:10}}>{lista.length} documento(s)</div>
       {lista.length===0?(
         <div style={{background:"#fff",borderRadius:14,border:"1px solid #e2e8f0",textAlign:"center",padding:"56px 0",color:"#94a3b8",boxShadow:"0 1px 3px rgba(15,23,42,.08), 0 8px 20px -6px rgba(15,23,42,.22)"}}>
           <div style={{fontSize:34,marginBottom:10}}>🧾</div>
-          <div style={{fontWeight:600}}>Aún no hay remisiones ni cotizaciones</div>
+          <div style={{fontWeight:600}}>Aún no hay ventas (remisiones) ni cotizaciones</div>
         </div>
       ):(
         <div style={{display:"flex",flexDirection:"column",gap:8}}>
@@ -3350,7 +3350,7 @@ function VentasTab({remisiones,user,canProd,onNueva,onConvertir,onImprimir,onEdi
             return(
               <div key={d.id} style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:12,padding:"12px 14px",boxShadow:"0 1px 3px rgba(15,23,42,.08), 0 8px 20px -6px rgba(15,23,42,.22)"}}>
                 <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:4}}>
-                  <span style={{background:esRem?"#fef2f2":"#eff6ff",color:esRem?RED:"#1d4ed8",borderRadius:999,padding:"1px 10px",fontSize:12,fontWeight:800}}>{esRem?"REMISIÓN":"COTIZACIÓN"}</span>
+                  <span style={{background:esRem?"#fef2f2":"#eff6ff",color:esRem?RED:"#1d4ed8",borderRadius:999,padding:"1px 10px",fontSize:12,fontWeight:800}}>{esRem?"VENTA · REMISIÓN":"COTIZACIÓN"}</span>
                   <span style={{fontWeight:900,color:"#1e293b",fontSize:16}}>N° {d.numero}</span>
                   <span style={{fontWeight:600,color:"#334155",fontSize:15}}>{d.cliente?.nombre||"—"}</span>
                   {esRem&&d.origen&&<span style={{fontSize:12,color:"#94a3b8"}}>· {d.origen==="stock"?"desde stock":"desde producción"}</span>}
@@ -3584,7 +3584,7 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,editar=null,user,inventario,o
       )}
       {/* Tipo + origen */}
       <div style={{display:(desde||editar)?"none":"flex",gap:8,marginBottom:12,flexWrap:"wrap"}}>
-        {[["remision","Remisión (venta)"],["cotizacion","Cotización"]].map(([v,l])=>(
+        {[["remision","Venta (remisión)"],["cotizacion","Cotización"]].map(([v,l])=>(
           <button key={v} onClick={()=>{setTipo(v);if(v==="cotizacion"&&items.length===0)setItems([lineaNueva()]);}} style={{flex:1,minWidth:130,border:`2px solid ${tipo===v?RED:"#e2e8f0"}`,background:tipo===v?"#fef2f2":"#fff",borderRadius:10,padding:"8px",cursor:"pointer",fontWeight:700,color:tipo===v?RED:"#334155"}}>{l}</button>
         ))}
       </div>
@@ -3823,7 +3823,7 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,editar=null,user,inventario,o
               <span style={{fontSize:14,color:"#64748b"}}>Debe</span>
               <span style={{fontSize:15,fontWeight:800,color:saldo>0?RED:GREEN}}>{cop(saldo)}</span>
             </div>
-            <div style={{fontSize:11,color:"#94a3b8",marginTop:6}}>Los abonos posteriores se registran desde la lista de remisiones con «Registrar abono».</div>
+            <div style={{fontSize:11,color:"#94a3b8",marginTop:6}}>Los abonos posteriores se registran desde la lista de ventas (remisiones) con «Registrar abono».</div>
           </div>
         )}
       </div>
@@ -4213,7 +4213,7 @@ function ClienteDetalleModal({cli,orders,remisiones,onClose,onEditar,onVerOrden}
             const esRem=d.tipo==="remision";
             return(
               <div key={d.id} style={{display:"flex",alignItems:"center",gap:8,border:"1px solid #e2e8f0",borderRadius:10,padding:"8px 12px"}}>
-                <span style={{background:esRem?"#fef2f2":"#eff6ff",color:esRem?RED:"#1d4ed8",borderRadius:999,padding:"1px 8px",fontSize:11,fontWeight:800}}>{esRem?"REMISIÓN":"COTIZACIÓN"}</span>
+                <span style={{background:esRem?"#fef2f2":"#eff6ff",color:esRem?RED:"#1d4ed8",borderRadius:999,padding:"1px 8px",fontSize:11,fontWeight:800}}>{esRem?"VENTA · REMISIÓN":"COTIZACIÓN"}</span>
                 <span style={{fontWeight:700,color:"#1e293b",fontSize:14}}>N° {d.numero}</span>
                 <span style={{fontSize:12,color:"#94a3b8"}}>{fmtDate(d.timestamp)}</span>
                 <span style={{marginLeft:"auto",fontWeight:700,color:"#1e293b"}}>{cop(d.total)}</span>
