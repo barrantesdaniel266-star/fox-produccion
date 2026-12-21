@@ -1,5 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache } from "firebase/firestore";
+import { esWebPublica } from "./ruta.js";
 import { getAuth, initializeAuth, browserSessionPersistence, browserPopupRedirectResolver, GoogleAuthProvider, OAuthProvider } from "firebase/auth";
 
 const firebaseConfig = {
@@ -21,7 +22,6 @@ const crearDb = () => {
 export const db = crearDb();
 // Sistema interno: la sesión vive solo mientras el navegador está abierto (al cerrarlo y volver hay que iniciar sesión otra vez).
 // La web pública conserva su sesión (visitante del chat / cliente con cuenta) para no perder su conversación.
-const esWebPublica = /^(www\.)?mallasfox\./i.test(window.location.hostname) || window.location.pathname.startsWith("/web");
 export const auth = esWebPublica ? getAuth(app) : initializeAuth(app, { persistence: browserSessionPersistence, popupRedirectResolver: browserPopupRedirectResolver });
 export const googleProvider = new GoogleAuthProvider();
 
