@@ -15,7 +15,22 @@ const corto = n => { const v = Math.abs(n); return v >= 1e9 ? (n / 1e9).toFixed(
 const pesosCorto = n => "$ " + corto(n);
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0) + "%";
 const dec = n => n.toFixed(1).replace(".", ",");
-const tsDe = d => Number(d.timestamp || d.ts || 0);
+// Fecha de un documento en milisegundos. Acepta número (ms o segundos), texto (ISO o numérico) y Timestamp de Firestore,
+// para que ninguna venta quede fuera del tablero por tener la fecha guardada en otro formato.
+const msDe = v => {
+  if (v == null || v === "") return 0;
+  if (typeof v === "number") return v > 0 && v < 1e11 ? v * 1000 : v;
+  if (typeof v.toMillis === "function") return v.toMillis();
+  if (typeof v.seconds === "number") return v.seconds * 1000;
+  if (typeof v === "string") { const n = Number(v); return Number.isFinite(n) ? msDe(n) : (Date.parse(v) || 0); }
+  return 0;
+};
+const tsDe = d => msDe(d.timestamp) || msDe(d.ts) || msDe(d.createdAt) || msDe(d.fecha) || 0;
+// Tipo del documento sin importar mayúsculas ni tildes ("Remisión", "remision"…)
+const tipoDe = d => String(d.tipo || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+const esRemision = d => tipoDe(d) === "remision";
+const esCotizacion = d => tipoDe(d) === "cotizacion";
+const valorDoc = d => (d.total != null && d.total !== "" ? Number(d.total) : Number(d.subtotal)) || 0;
 
 // Exporta una tabla para abrirla en Excel o Power BI
 const csv = (nombre, cols, filas) => {
@@ -165,15 +180,15 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
 
   // ── Ventas (remisiones y cotizaciones) ──
   const r = useMemo(() => {
-    const ventas = remisiones.filter(d => d.tipo === "remision" && enPeriodo(tsDe(d)) && deSede(d));
-    const cots = remisiones.filter(d => d.tipo === "cotizacion" && enPeriodo(tsDe(d)) && deSede(d));
+    const ventas = remisiones.filter(d => esRemision(d) && enPeriodo(tsDe(d)) && deSede(d));
+    const cots = remisiones.filter(d => esCotizacion(d) && enPeriodo(tsDe(d)) && deSede(d));
     const catDe = Object.fromEntries(inventario.map(p => [p.id, p.categoria || "Otros"]));
     const porProd = {}, porCat = {}, porVend = {};
     let total = 0, base = 0;
     ventas.forEach(d => {
-      total += Number(d.total) || 0; base += Number(d.base) || 0;
+      total += valorDoc(d); base += Number(d.base) || 0;
       const v = d.atendioNombre || d.creadoPorNombre || "Sin asignar";
-      porVend[v] = porVend[v] || { v: 0, n: 0 }; porVend[v].v += Number(d.total) || 0; porVend[v].n++;
+      porVend[v] = porVend[v] || { v: 0, n: 0 }; porVend[v].v += valorDoc(d); porVend[v].n++;
       (d.items || []).forEach(i => {
         const q = Number(i.cantidad) || 0;
         const val = i.valorTotal != null ? Number(i.valorTotal) || 0 : q * (Number(i.valorUnit) || 0);
@@ -185,13 +200,18 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
     });
     const serie = cubetas(desde, ahora).map(b => {
       const en = ventas.filter(d => tsDe(d) >= b.ini && tsDe(d) < b.fin);
-      return { k: b.ini, et: b.et, largo: b.largo, v: en.reduce((a, d) => a + (Number(d.total) || 0), 0), n: en.length, det: `${en.length} venta${en.length === 1 ? "" : "s"}` };
+      return { k: b.ini, et: b.et, largo: b.largo, v: en.reduce((a, d) => a + valorDoc(d), 0), n: en.length, det: `${en.length} venta${en.length === 1 ? "" : "s"}` };
     });
-    const conCartera = remisiones.filter(d => d.tipo === "remision" && Number(d.saldo) > 0 && deSede(d));
+    const conCartera = remisiones.filter(d => esRemision(d) && Number(d.saldo) > 0 && deSede(d));
     const cartera = conCartera.reduce((a, d) => a + Number(d.saldo), 0);
     const carteraCli = {};
     conCartera.forEach(d => { const k = d.cliente?.nombre || "Sin nombre"; carteraCli[k] = (carteraCli[k] || 0) + Number(d.saldo); });
+    // Diagnóstico: remisiones que existen pero no entran en el período, o sin fecha legible
+    const todasRem = remisiones.filter(d => esRemision(d) && deSede(d));
+    const sinFecha = todasRem.filter(d => !tsDe(d)).length;
+    const ultimaRem = Math.max(0, ...todasRem.map(tsDe));
     return {
+      nRemTotal: todasRem.length, sinFecha, ultimaRem,
       ventas, cots, total, base, serie, cartera, nCartera: conCartera.length,
       cotConvertidas: cots.filter(d => d.convertidaA).length,
       prod: Object.entries(porProd).map(([k, x]) => ({ k, v: x.v, det: `${num(x.u)} vendidas` })).sort((a, b) => b.v - a.v),
@@ -311,6 +331,14 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
       {/* ── Ventas ── */}
       <div style={h2}>Ventas · {nombrePeriodo}</div>
       {verDinero ? <>
+        {r.ventas.length === 0 && r.nRemTotal > 0 && (
+          <div role="status" style={{ background: "#fffbeb", border: "1px solid #fde68a", color: "#92400e", borderRadius: 8, padding: "10px 14px", fontSize: 13.5, marginBottom: 10 }}>
+            Hay <b>{r.nRemTotal}</b> remisión{r.nRemTotal === 1 ? "" : "es"} registrada{r.nRemTotal === 1 ? "" : "s"}, pero ninguna cae en este período{sede ? ` y sede (${sede})` : ""}.
+            {r.ultimaRem ? <> La más reciente es del <b>{new Date(r.ultimaRem).toLocaleDateString("es-CO")}</b>.</> : null}
+            {r.sinFecha > 0 && <> {r.sinFecha} no tiene fecha legible.</>}
+            {dias !== 0 && <> <button onClick={() => setDias(0)} style={{ ...btnChico, marginLeft: 6 }}>Ver todo el período</button></>}
+          </div>
+        )}
         <div style={grid}>
           <Tile t="Ventas (total de remisiones)" v={cop(r.total)} nota={`${r.ventas.length} remisión${r.ventas.length === 1 ? "" : "es"}`} />
           <Tile t="Ticket promedio" v={cop(r.ventas.length ? r.total / r.ventas.length : 0)} />
