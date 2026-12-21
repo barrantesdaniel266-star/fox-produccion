@@ -512,35 +512,39 @@ export default function App(){
   },[user?.username,user?.authMethod]);
   const datosListos=!!user&&(user.authMethod!=="microsoft"||authListo);
 
+  // Si Firestore rechaza o corta una lectura (cuota diaria, permisos, sin conexión) NO se calla: se avisa arriba,
+  // porque la lista quedaría con lo poco que hay en el caché del navegador y parecería que se perdieron datos.
+  const [erroresDatos,setErroresDatos]=useState({});
+  const errDatos=nombre=>err=>{ console.error("Lectura de "+nombre+":",err); setErroresDatos(p=>({...p,[nombre]:mensajeError(err,"No se pudo leer")})); };
   const [movimientos,setMovimientos]=useState([]);
   useEffect(()=>{
     if(!datosListos) return;
     const q2=query(collection(db,"movimientos"),orderBy("timestamp","desc"));
-    return onSnapshot(q2,snap=>setMovimientos(snap.docs.map(d=>d.data())),()=>{});
+    return onSnapshot(q2,snap=>setMovimientos(snap.docs.map(d=>d.data())),errDatos("movimientos"));
   },[datosListos]);
 
   const [inventario,setInventario]=useState([]);
   useEffect(()=>{
     if(!datosListos) return;
-    return onSnapshot(collection(db,"inventario"),snap=>setInventario(snap.docs.map(d=>d.data())),()=>{});
+    return onSnapshot(collection(db,"inventario"),snap=>setInventario(snap.docs.map(d=>d.data())),errDatos("inventario"));
   },[datosListos]);
 
   const [remisiones,setRemisiones]=useState([]);
   useEffect(()=>{
     if(!datosListos) return;
-    return onSnapshot(collection(db,"remisiones"),snap=>setRemisiones(snap.docs.map(d=>normalizarDoc(d.data()))),()=>{});
+    return onSnapshot(collection(db,"remisiones"),snap=>setRemisiones(snap.docs.map(d=>normalizarDoc(d.data()))),errDatos("remisiones"));
   },[datosListos]);
   const [clientes,setClientes]=useState([]);
   const [conversaciones,setConversaciones]=useState([]);
   useEffect(()=>{
     if(!datosListos||!["gerencia","vendedora"].includes(user?.role)) return;
-    return onSnapshot(collection(db,"conversaciones"),snap=>setConversaciones(snap.docs.map(d=>({id:d.id,...d.data()}))),()=>{});
+    return onSnapshot(collection(db,"conversaciones"),snap=>setConversaciones(snap.docs.map(d=>({id:d.id,...d.data()}))),errDatos("conversaciones"));
   },[datosListos,user?.role]);
   const chatsSinLeer=conversaciones.filter(c=>c.sinLeerStaff&&c.estado!=="cerrada").length;
 
   useEffect(()=>{
     if(!datosListos) return;
-    return onSnapshot(collection(db,"clientes"),snap=>setClientes(snap.docs.map(d=>d.data())),()=>{});
+    return onSnapshot(collection(db,"clientes"),snap=>setClientes(snap.docs.map(d=>d.data())),errDatos("clientes"));
   },[datosListos]);
 
   useEffect(()=>{
@@ -548,7 +552,7 @@ export default function App(){
     const q=query(collection(db,"orders"),orderBy("timestamp","desc"));
     return onSnapshot(q,
       snap=>{ setOrders(snap.docs.map(d=>d.data())); setReady(true); },
-      err=>{ console.error(err); setDbErr(true); setReady(true); }
+      err=>{ console.error(err); errDatos("órdenes")(err); setDbErr(true); setReady(true); }
     );
   },[datosListos]);
 
@@ -595,7 +599,7 @@ export default function App(){
 
   if(user&&!ready)return <Splash error={dbErr}/>;
   if(!user)return <Login onLogin={login}/>;
-  return <Shell user={user} onLogout={logout} orders={orders} movimientos={movimientos} inventario={inventario} remisiones={remisiones} clientes={clientes} conversaciones={conversaciones} chatsSinLeer={chatsSinLeer}/>;
+  return <Shell user={user} onLogout={logout} orders={orders} movimientos={movimientos} inventario={inventario} remisiones={remisiones} clientes={clientes} conversaciones={conversaciones} chatsSinLeer={chatsSinLeer} erroresDatos={erroresDatos}/>;
 }
 
 // ═══ SPLASH ════════════════════════════════════════════════
@@ -692,7 +696,7 @@ function Login({onLogin}){
 }
 
 // ═══ SHELL ═════════════════════════════════════════════════
-function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],clientes=[],conversaciones=[],chatsSinLeer=0}){
+function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],clientes=[],conversaciones=[],chatsSinLeer=0,erroresDatos={}}){
   // tab init deferred below after isLogistica is defined
   const [modal,setModal]=useState(null);
   const [saving,setSaving]=useState(false);
@@ -1149,6 +1153,12 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
 
       <div style={{maxWidth:1280,margin:"0 auto",padding:16}}>
         <ErrorBoundary key={tab}>
+        {Object.keys(erroresDatos).length>0&&(
+          <div role="alert" style={{background:"#fef2f2",border:"2px solid #b91c1c",color:"#7f1d1d",borderRadius:10,padding:"12px 16px",marginBottom:14,fontSize:14.5,lineHeight:1.5}}>
+            <b>⚠️ Faltan datos por cargar: {Object.keys(erroresDatos).join(", ")}.</b> No se ha borrado nada: la información sigue guardada en Firebase, pero este navegador no pudo leerla completa y por eso se ven pocas ventas o cotizaciones.
+            <div style={{marginTop:4}}>{[...new Set(Object.values(erroresDatos))][0]}</div>
+          </div>
+        )}
         {tab==="tablero"&&<Tablero user={user} orders={orders} remisiones={remisiones} inventario={inventario} movimientos={movimientos} conversaciones={conversaciones} clientes={clientes} H={TABLERO_H}/>}
         {tab==="machines"&&<MachinesTab machines={MACHINES} orders={orders} user={user} isG={isG} canProd={canProd}
           onItemClick={(ord,it,idx)=>canProd&&setModal({t:"complete",order:ord,item:it,itemIndex:idx})}
