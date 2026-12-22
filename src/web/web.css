@@ -392,3 +392,21 @@ html{scroll-behavior:smooth;scroll-padding-top:92px}
 .fx .fotos-cable button{border:3px solid transparent;padding:0;background:none;cursor:pointer}
 .fx .fotos-cable button.on{border-color:var(--red)}
 .fx .fotos-cable img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover}
+.fx .nieve{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.fx .logo3d{position:relative;justify-self:end;width:100%;max-width:460px}
+.fx .logo3d .hero-logo{display:block;max-width:none}
+.fx .gorro{position:absolute;left:36%;top:16%;width:33%;transform:rotate(-7deg);pointer-events:none;filter:drop-shadow(0 8px 8px rgba(0,0,0,.35));animation:fx-gorro .6s cubic-bezier(.3,1.6,.6,1)}
+@keyframes fx-gorro{from{opacity:0;transform:translateY(-60px) rotate(-25deg)}}
+.fx .luces{position:absolute;left:0;right:0;top:100%;height:18px;display:flex;justify-content:space-around;border-top:1px solid rgba(255,255,255,.25)}
+.fx .luces span{width:9px;height:13px;border-radius:50% 50% 50% 50%/40% 40% 60% 60%;background:var(--c);box-shadow:0 0 10px 2px var(--c);animation:fx-luz 2.4s ease-in-out infinite;cursor:pointer}
+.fx .luces span.off{background:#6b6667;box-shadow:none;animation:none}
+@keyframes fx-luz{50%{opacity:.45}}
+.fx .sugeridas,.fx .filtro{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;align-items:center}
+.fx .sugeridas button,.fx .filtro button{min-height:40px;padding:0 14px;border-radius:99px;border:1px solid #6b6667;background:transparent;color:#fff;font-weight:600;font-size:14px;cursor:pointer}
+.fx .sugeridas button.on,.fx .filtro button.on{background:var(--red);border-color:var(--red)}
+.fx .filtro span{font-size:13px;color:#b8b6b7;min-width:72px}
+.fx .detalle>.pgrid,.fx .detalle .medida{margin:18px 0}
+.fx .pc .ph .sin-foto{width:100%;height:100%}
+.fx .ficha-mas{font-size:14px;color:var(--mut)}
+@media(max-width:900px){.fx .logo3d{justify-self:center;max-width:340px}.fx .luces span:nth-child(2n){display:none}}
+.fx .sugeridas{margin:18px 0 22px}

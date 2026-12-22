@@ -30,4 +30,5 @@ export const DISP = {
   disponible:  { t: "Disponible",     cls: "ok" },
   pocas:       { t: "Pocas unidades", cls: "low" },
   bajo_pedido: { t: "Bajo pedido",    cls: "ord" },
+  consultar:   { t: "Consultar existencia", cls: "ord" },
 };

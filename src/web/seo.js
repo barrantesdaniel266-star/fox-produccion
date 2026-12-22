@@ -1,6 +1,7 @@
 // Fuente única del SEO: se usa en la web (React) y en vite.config.js para escribir el HTML estático
 // que leen Google y los buscadores con IA antes de ejecutar JavaScript.
 import { FAMILIAS } from "./familias.js";
+import { BASE } from "./catalogoBase.js";
 import { CONFIG_DEFAULT } from "./configDefault.js";
 
 export const SITIO = "https://telefoxsas.com";
@@ -34,6 +35,8 @@ export const htmlEstatico = () => `<main id="seo">
 <p>${esc(CONFIG_DEFAULT.heroSubtitulo)}</p>
 <h2>Productos</h2>
 ${FAMILIAS.map(f => `<h3>${esc(f.n)}</h3><p>${esc(f.intro)}</p><ul>${f.tipos.map(t => `<li><b>${esc(t.n)}</b>: ${esc(t.datos.map(d => d.join(" ")).join(". "))}</li>`).join("")}</ul>`).join("\n")}
+<h2>Referencias</h2>
+<ul>${BASE.map(p => `<li>${esc(p.nombre)}</li>`).join("")}</ul>
 <h2>Preguntas frecuentes</h2>
 ${PREGUNTAS.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join("\n")}
 <h2>Contacto</h2>
@@ -50,6 +53,9 @@ Sitio: ${SITIO}
 
 ## Productos
 ${FAMILIAS.flatMap(f => f.tipos.map(t => `- ${t.n} (${f.n}): ${t.datos.map(d => d.join(" ")).join(". ")}`)).join("\n")}
+
+## Referencias
+${BASE.map(p => `- ${p.nombre}`).join("\n")}
 
 ## Preguntas frecuentes
 ${PREGUNTAS.map(([q, a]) => `### ${q}\n${a}`).join("\n\n")}

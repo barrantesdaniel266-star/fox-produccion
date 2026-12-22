@@ -1,12 +1,15 @@
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import FondoMalla from "./FondoMalla.jsx";
+import { ES_NAVIDAD, Nieve, Gorro } from "./Navidad.jsx";
 
 export function Portada({ titulo, texto, onArmar, onVer, waHref }) {
   const v = useRef(null);
+  const [quieto, setQuieto] = useState(false);
   const repetir = () => { const x = v.current; if (x?.ended) x.play(); };
   return (
     <section className="hero" id="inicio">
       <FondoMalla />
+      {ES_NAVIDAD && <Nieve />}
       <div className="wrap">
         <div className="hero-txt">
           <h1>{titulo}</h1>
@@ -18,7 +21,10 @@ export function Portada({ titulo, texto, onArmar, onVer, waHref }) {
           </div>
         </div>
         {/* Logo 3D: se reproduce una vez y queda quieto; se repite al pasar el puntero o tocar. */}
-        <video ref={v} className="hero-logo" src="/web/logo-3d.mp4" poster="/web/logo-3d.jpg" width="720" height="720" autoPlay muted playsInline onPointerEnter={repetir} onClick={repetir} aria-label="Logo de Mallas y Alambres Fox en 3D" />
+        <div className="logo3d">
+        <video ref={v} onPlay={() => setQuieto(false)} onEnded={() => setQuieto(true)} onSuspend={e => { if (e.target.paused) setQuieto(true); }} className="hero-logo" src="/web/logo-3d.mp4" poster="/web/logo-3d.jpg" width="720" height="720" autoPlay muted playsInline onPointerEnter={repetir} onClick={repetir} aria-label="Logo de Mallas y Alambres Fox en 3D" />
+        {ES_NAVIDAD && quieto && <Gorro />}
+        </div>
       </div>
     </section>
   );

@@ -6,6 +6,8 @@ import Explorador from "./Explorador.jsx";
 import Calibres from "./Calibres.jsx";
 import { SEO_TITULO, PREGUNTAS } from "./seo.js";
 import { buscarEn, trozos } from "../buscador.js";
+import { unir, filtrar, ficha, fotoDe, tipoDe } from "./catalogo.js";
+import { ES_NAVIDAD, Luces } from "./Navidad.jsx";
 import { CONFIG_DEFAULT } from "./configDefault.js";
 import { money, telefonosWa, waLink, mapaEmbed, mapaRuta, fotoCategoria, catNombre, DISP } from "./webUtils.js";
 import "./web.css";
@@ -100,9 +102,10 @@ export default function WebPublica() {
   useEffect(() => { document.title = SEO_TITULO; }, []);
 
   // Con texto escrito, el motor ordena por relevancia y tolera tildes, plurales, sinónimos y errores de dedo
-  const buscar = q => buscarEn(data.productos, CAMPOS_WEB, q, { limite: 100000 }).map(r => r.item);
+  const catalogo = useMemo(() => unir(data.productos), [data.productos]);
+  const buscar = q => { const r = filtrar(catalogo, q); return r.length ? r : buscarEn(catalogo, CAMPOS_WEB, q, { limite: 24 }).map(x => x.item); };
 
-  const lineas = data.productos.filter(p => carrito[p.id] > 0).map(p => ({ p, n: carrito[p.id] }));
+  const lineas = catalogo.filter(p => carrito[p.id] > 0).map(p => ({ p, n: carrito[p.id] }));
   const nCot = lineas.length + armados.length;
   const total = lineas.reduce((s, { p, n }) => s + (p.precio ? p.precio * n : 0), 0);
   const sinPrecio = lineas.some(({ p }) => !p.precio) || armados.length > 0;
@@ -132,18 +135,18 @@ export default function WebPublica() {
   }, [prod, verCarro]);
 
   const ir = id => { setMenu(false); setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }), 30); };
-  const calcularCerca = () => { setSel({ f: "mallas", t: "eslabonada" }); ir("productos"); };
+  const calcularCerca = () => { setSel({ f: "mallas", t: "eslabonada", calc: true }); ir("productos"); };
   const preguntar = texto => { setSolicitud({ n: Date.now(), texto }); setChat(true); };
   const agregarCerca = (texto, nombre) => { setArmados(a => [...a, { id: "cerca-" + Date.now(), texto, nombre }]); setVerCarro(true); };
   const tarjeta = p => {
                   const d = DISP[p.disponibilidad] || DISP.bajo_pedido;
-                  const spec = [p.calibre && `Cal ${p.calibre}`, p.medida, p.color].filter(Boolean).join(" · ");
+                  const spec = ficha(p).filter(r => r[0] !== "Grosor del alambre").map(([k, v]) => k === "Calibre" ? `Cal ${v}` : k === "Color" ? v : `${k} ${v}`).join(" · ");
                   return (
                     <article key={p.id} className="pc">
                       <button className="ph" onClick={() => setProd(p)} aria-label={`Ver ${p.nombre}`}>
                         <span className={"badge " + d.cls}>{d.t}</span>
-                        {p.imagen ? <img className="foto" src={p.imagen} alt={p.nombre} width="400" height="300" loading="lazy" decoding="async" />
-                          : <div className="spec"><div className="k">{p.calibre ? `Cal ${p.calibre}` : catNombre(p.categoria)}</div><div className="m">{p.medida || p.color || catNombre(p.categoria)}</div></div>}
+                        {fotoDe(p) ? <img className="foto" src={fotoDe(p)} alt={p.nombre} width="400" height="300" loading="lazy" decoding="async" />
+                          : <span className="sin-foto" />}
                       </button>
                       <div className="bd">
                         <div className="ct">{catNombre(p.categoria)}</div>
@@ -173,11 +176,12 @@ export default function WebPublica() {
             <button className="burger" onClick={() => setMenu(m => !m)} aria-label={menu ? "Cerrar menú" : "Abrir menú"} aria-expanded={menu} aria-controls="menu-nav">{menu ? "×" : "☰"}</button>
           </div>
         </div>
+        {ES_NAVIDAD && <Luces />}
       </header>
 
       <Portada titulo={tituloHero} texto={cfg.heroSubtitulo} onArmar={calcularCerca} onVer={() => ir("productos")} waHref={waNum && waLink(waNum, waTxt)} />
 
-      <Explorador sel={sel} setSel={setSel} productos={data.productos} tarjeta={tarjeta} buscar={buscar} onAgregar={agregarCerca} onChat={preguntar} errCat={errCat} cargando={cargando} />
+      <Explorador sel={sel} setSel={setSel} productos={catalogo} tarjeta={tarjeta} buscar={buscar} onAgregar={agregarCerca} onChat={preguntar} errCat={errCat} cargando={cargando} />
 
       <Calibres onCotizar={preguntar} />
 
@@ -239,15 +243,16 @@ export default function WebPublica() {
       {prod && (
         <div className="ov" onClick={() => setProd(null)}>
           <div className="pm" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={prod.nombre}>
-            <div className="im"><img src={prod.imagen || fotoCategoria(prod.categoria)} alt={prod.nombre} width="800" height="600" decoding="async" /></div>
+            <div className="im"><img src={fotoDe(prod) || "/web/textura.png"} alt={prod.nombre} width="800" height="600" decoding="async" /></div>
             <div className="info">
               <button className="x" onClick={() => setProd(null)} aria-label="Cerrar">×</button>
               <div className="eyebrow" style={{ marginBottom: 0 }}>{catNombre(prod.categoria)}</div>
               <h3>{prod.nombre}</h3>
               <table><tbody>
-                {[["Calibre", prod.calibre], ["Medida", prod.medida], ["Color", prod.color], ["Unidad", prod.unidad], ["Disponibilidad", (DISP[prod.disponibilidad] || DISP.bajo_pedido).t], ["Precio", prod.precio ? `${money(prod.precio)} / ${prod.unidad} (IVA incl.)` : "Por cotización"]]
+                {[...ficha(prod), ["Medida", prod.medida], ["Se vende por", { kg: "kilo", metros: "metro", unidades: "unidad" }[prod.unidad] || prod.unidad], ["Disponibilidad", (DISP[prod.disponibilidad] || DISP.bajo_pedido).t], ["Precio", prod.precio ? `${money(prod.precio)} / ${prod.unidad} (IVA incl.)` : "Por cotización"]]
                   .filter(r => r[1]).map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
               </tbody></table>
+              {tipoDe(prod)?.datos.length > 0 && <p className="ficha-mas">{tipoDe(prod).n}: {tipoDe(prod).datos.map(d => d.join(" ")).join(". ")}. <a href="/terminos#garantia">Ver garantía</a></p>}
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
                 <div className="qty"><button aria-label="Quitar uno" onClick={() => cambiar(prod.id, -1)}>−</button><input readOnly aria-label="Cantidad" value={carrito[prod.id] || 0} /><button aria-label="Agregar uno" onClick={() => cambiar(prod.id, 1)}>+</button></div>
                 <button className="btn red" onClick={() => { if (!carrito[prod.id]) cambiar(prod.id, 1); setProd(null); setVerCarro(true); }}>Agregar a cotización</button>
