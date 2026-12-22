@@ -4,7 +4,7 @@
 - App de gestión de producción para Mallas y Alambres Fox (fabricante colombiano de mallas y alambres).
 - Sedes: Centro, Santa Lucía y La Granja.
 - Stack: React + Vite, Firestore, Vercel.
-- Producción: https://fox-produccion.vercel.app (la usa el cliente; todo push a main se despliega ahí).
+- Producción: https://fox-produccion.vercel.app = web pública en la raíz; el sistema interno está en https://fox-produccion.vercel.app/sistema (misma lógica que Atlanta; `src/ruta.js`). Todo push a main se despliega ahí.
 - Repo: barrantesdaniel266-star/fox-produccion
 - Todo el contenido de la app, textos y mensajes de commit van en español.
 
