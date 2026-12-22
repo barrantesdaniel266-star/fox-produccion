@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { HUECOS, CALIBRES, COLORES_PVC, ALTURAS } from "./familias.js";
+import { HUECOS, CALIBRES, COLORES_PVC, ALTURAS, MM } from "./familias.js";
 
 const SEP = 2.5; // separación entre postes usada para el estimado (m)
 const PX = 100;  // píxeles por metro en el dibujo
@@ -78,7 +78,7 @@ export default function Configurador({ onAgregar, onChat }) {
         <div className="conf-medidas">
           <label>Metros a cercar<input className="inp" inputMode="decimal" value={c.largo} onChange={e => set("largo")(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))} /></label>
           <label>Altura<select className="inp" value={c.alto} onChange={e => set("alto")(e.target.value)}>{ALTURAS.map(a => <option key={a} value={a}>{a} m</option>)}</select></label>
-          <label>Calibre<select className="inp" value={c.calibre} onChange={e => set("calibre")(e.target.value)}>{CALIBRES.map(a => <option key={a}>{a}</option>)}</select></label>
+          <label>Calibre<select className="inp" value={c.calibre} onChange={e => set("calibre")(e.target.value)}>{CALIBRES.map(a => <option key={a} value={a}>{a} ({String(MM[a]).replace(".", ",")} mm)</option>)}</select></label>
         </div>
         <Opciones titulo="Acabado" valor={c.acabado} onChange={set("acabado")} opciones={[["Galvanizada", "Galvanizada", "#c9ced4"], ...COLORES_PVC.map(([n, h]) => [n, `PVC ${n.toLowerCase()}`, h])]} />
         <Opciones titulo="Hueco del rombo" valor={c.hueco} onChange={set("hueco")} opciones={HUECOS.map(h => [h, h])} />

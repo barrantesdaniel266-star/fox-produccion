@@ -1,12 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import ChatCliente from "./ChatCliente.jsx";
 import { CuentaPanel, useClienteWeb, guardarCotizacionCuenta, prellenarChat } from "./Cuenta.jsx";
-import { Portada, Familias, Guia, Fabrica } from "./Secciones.jsx";
-import Configurador from "./Configurador.jsx";
+import { Portada, Fabrica } from "./Secciones.jsx";
+import Explorador from "./Explorador.jsx";
+import Calibres from "./Calibres.jsx";
 import { SEO_TITULO, PREGUNTAS } from "./seo.js";
-import MiTerreno from "./MiTerreno.jsx";
-import FondoMalla from "./FondoMalla.jsx";
-import { FAMILIAS, familiaDe } from "./familias.js";
 import { buscarEn, trozos } from "../buscador.js";
 import { CONFIG_DEFAULT } from "./configDefault.js";
 import { money, telefonosWa, waLink, mapaEmbed, mapaRuta, fotoCategoria, catNombre, DISP } from "./webUtils.js";
@@ -47,13 +45,7 @@ export default function WebPublica() {
   const [data, setData] = useState({ productos: [], config: {} });
   const [cargando, setCargando] = useState(true);
   const [errCat, setErrCat] = useState("");
-  const [fam, setFam] = useState("todo");
-  const [cats, setCats] = useState(null);   // subconjunto de categorías dentro de la familia (null = todas)
-  const [q, setQ] = useState("");
-  const [calibre, setCalibre] = useState("");
-  const [soloDisp, setSoloDisp] = useState(false);
-  const [orden, setOrden] = useState("rel");
-  const [limite, setLimite] = useState(24);
+  const [sel, setSel] = useState({ f: "mallas", t: "eslabonada" });
   const [prod, setProd] = useState(null);
   const [carrito, setCarrito] = useState(() => guardado().carrito || {});
   const [armados, setArmados] = useState(() => guardado().armados || []);   // cercas armadas en el configurador
@@ -62,6 +54,8 @@ export default function WebPublica() {
   const [chat, setChat] = useState(false);
   const [solicitud, setSolicitud] = useState(null);
   const [menu, setMenu] = useState(false);
+  const [bajo, setBajo] = useState(false);   // el encabezado es transparente arriba y sólido al bajar
+  useEffect(() => { const f = () => setBajo(window.scrollY > 40); f(); addEventListener("scroll", f, { passive: true }); return () => removeEventListener("scroll", f); }, []);
   const [verCuenta, setVerCuenta] = useState(false);
   const cuenta = useClienteWeb();
   // Con cuenta, el chat arranca con nombre y celular ya llenos (los lee de localStorage)
@@ -105,24 +99,8 @@ export default function WebPublica() {
   // El título, la descripción y los datos estructurados ya vienen en index.html (ver seo.js).
   useEffect(() => { document.title = SEO_TITULO; }, []);
 
-  const conteo = useMemo(() => data.productos.reduce((m, p) => ({ ...m, [p.categoria]: (m[p.categoria] || 0) + 1 }), {}), [data.productos]);
-  const enFamilia = p => (fam === "todo" || familiaDe(p.categoria) === fam) && (!cats || cats.includes(p.categoria));
-  const calibres = useMemo(() => [...new Set(data.productos.filter(enFamilia).map(p => p.calibre).filter(Boolean))].sort((a, b) => parseFloat(a) - parseFloat(b)), [data.productos, fam, cats]);
-
   // Con texto escrito, el motor ordena por relevancia y tolera tildes, plurales, sinónimos y errores de dedo
-  const visibles = useMemo(() => {
-    const hayQ = q.trim().length > 0;
-    const base = hayQ ? buscarEn(data.productos, CAMPOS_WEB, q, { limite: 100000 }).map(r => r.item) : data.productos;
-    let l = base.filter(p =>
-      enFamilia(p) &&
-      (!calibre || p.calibre === calibre) &&
-      (!soloDisp || p.disponibilidad !== "bajo_pedido"));
-    if (orden === "precio-asc") l = [...l].sort((a, b) => (a.precio || 1e12) - (b.precio || 1e12));
-    else if (orden === "precio-desc") l = [...l].sort((a, b) => (b.precio || 0) - (a.precio || 0));
-    else if (orden === "nombre") l = [...l].sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), "es"));
-    return l;   // "rel": con texto, orden de relevancia; sin texto, el orden del catálogo
-  }, [data.productos, fam, cats, q, calibre, soloDisp, orden]);
-  useEffect(() => { setLimite(24); }, [fam, cats, q, calibre, soloDisp, orden]);
+  const buscar = q => buscarEn(data.productos, CAMPOS_WEB, q, { limite: 100000 }).map(r => r.item);
 
   const lineas = data.productos.filter(p => carrito[p.id] > 0).map(p => ({ p, n: carrito[p.id] }));
   const nCot = lineas.length + armados.length;
@@ -154,87 +132,10 @@ export default function WebPublica() {
   }, [prod, verCarro]);
 
   const ir = id => { setMenu(false); setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }), 30); };
-  const verFamilia = (k, t) => { setFam(k); setCats(t ? t.cats : null); setCalibre(""); setQ(""); ir("catalogo"); };
+  const calcularCerca = () => { setSel({ f: "mallas", t: "eslabonada" }); ir("productos"); };
   const preguntar = texto => { setSolicitud({ n: Date.now(), texto }); setChat(true); };
   const agregarCerca = (texto, nombre) => { setArmados(a => [...a, { id: "cerca-" + Date.now(), texto, nombre }]); setVerCarro(true); };
-  const tituloHero = String(cfg.heroTitulo || "").replace(/\*/g, "");
-
-  return (
-    <div className="fx">
-      {cfg.banner && <div className="aviso">{cfg.banner}</div>}
-      <header className="hd">
-        <div className="wrap">
-          <a href="#inicio" className="logo"><img src="/web/logo.png" alt={cfg.titulo} width="150" height="46" /></a>
-          <nav id="menu-nav" aria-label="Principal" className={"nav" + (menu ? " open" : "")}>
-            {[["productos", "Productos"], ["armar", "Armar cerca"], ["pvc", "PVC"], ["guia", "Guía"], ["catalogo", "Disponibles"], ["sedes", "Sedes"]].map(([h, t]) => <a key={h} href={"#" + h} onClick={() => setMenu(false)}>{t}</a>)}
-          </nav>
-          <div className="acts">
-            {waNum && <a className="btn wa sm" href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer"><Ico d={I.wa} size={18} /> WhatsApp</a>}
-            <button className="btn line sm" onClick={() => setVerCuenta(true)} aria-label={cuenta.user ? "Mi cuenta" : "Ingresar o crear cuenta"}>{cuenta.user ? "Mi cuenta" : "Ingresar"}</button>
-            <button className="btn red sm cot-btn" onClick={() => setVerCarro(true)}>Cotización {nCot > 0 && <span className="n" aria-label={`${nCot} en la cotización`}>{nCot}</span>}</button>
-            <button className="burger" onClick={() => setMenu(m => !m)} aria-label={menu ? "Cerrar menú" : "Abrir menú"} aria-expanded={menu} aria-controls="menu-nav">{menu ? "×" : "☰"}</button>
-          </div>
-        </div>
-      </header>
-
-      <Portada titulo={tituloHero} texto={cfg.heroSubtitulo} onArmar={() => ir("armar")} onVer={() => ir("productos")} waHref={waNum && waLink(waNum, waTxt)} />
-
-      <Familias conteo={conteo} onVer={verFamilia} onArmar={() => ir("armar")} onPVC={() => ir("pvc")} onCotizar={n => preguntar(`Quiero cotizar: ${n}.`)} />
-
-      <section className="sec gray" id="pvc">
-        <div className="wrap">
-          <h2 className="h2">Tu malla en PVC, en tu terreno</h2>
-          <p className="lead">La fabricamos a pedido. Sube una foto, pon la malla donde la quieres, elige el color y pide tu cotización con lo que sepas.</p>
-          <MiTerreno onAgregar={agregarCerca} onChat={preguntar} />
-        </div>
-      </section>
-
-      <section className="sec oscura" id="armar">
-        <FondoMalla />
-        <div className="wrap">
-          <h2 className="h2">Arma tu cerca</h2>
-          <p className="lead">Elige las medidas y el acabado. El dibujo y la lista de materiales cambian al instante.</p>
-          <Configurador onAgregar={agregarCerca} onChat={preguntar} />
-        </div>
-      </section>
-
-      <Guia />
-
-      <section className="sec" id="catalogo">
-        <div className="wrap">
-          <div><h2 className="h2">Disponibles hoy</h2><p className="lead">Agrega lo que necesitas a tu cotización y un asesor confirma precio final, existencias y despacho.</p></div>
-          <div className="filtros">
-            <div className="chips" role="group" aria-label="Familia">
-              {[["todo", "Todo"], ...FAMILIAS.map(f => [f.k, f.n])].map(([k, n]) => <button key={k} className={fam === k && !cats ? "on" : ""} aria-pressed={fam === k && !cats} onClick={() => { setFam(k); setCats(null); setCalibre(""); }}>{n}</button>)}
-              {cats && <button className="on" onClick={() => setCats(null)} aria-label="Quitar filtro de producto">{catNombre(cats[0])} ×</button>}
-            </div>
-            {calibres.length > 0 && <select className="inp" aria-label="Calibre" value={calibre} onChange={e => setCalibre(e.target.value)}><option value="">Todos los calibres</option>{calibres.map(c => <option key={c} value={c}>Cal {c}</option>)}</select>}
-            <label className="chk"><input type="checkbox" checked={soloDisp} onChange={e => setSoloDisp(e.target.checked)} /> Solo en existencia</label>
-          </div>
-            <div>
-              <div className="toolbar">
-                <div className="busq" role="search">
-                  <input className="inp" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar producto, calibre, medida…" aria-label="Buscar en el catálogo" autoComplete="off" spellCheck="false" />
-                  {q && <button type="button" className="busq-x" aria-label="Borrar búsqueda" onClick={() => setQ("")}>×</button>}
-                </div>
-                <select className="inp" value={orden} onChange={e => setOrden(e.target.value)} aria-label="Ordenar productos">
-                  <option value="rel">{q.trim() ? "Más relevantes" : "Orden del catálogo"}</option><option value="nombre">Nombre (A-Z)</option><option value="precio-asc">Menor precio</option><option value="precio-desc">Mayor precio</option>
-                </select>
-              </div>
-              {cargando && <div className="count">Cargando catálogo…</div>}
-              {errCat && <div className="count" style={{ color: "#b91c1c" }}>{errCat}</div>}
-              {!cargando && !errCat && <div className="count" role="status" aria-live="polite">{visibles.length} producto{visibles.length === 1 ? "" : "s"}{q.trim() ? <> para «<b>{q.trim()}</b>»</> : null}{visibles.length > limite ? ` · mostrando ${limite}` : ""}</div>}
-              {!cargando && !errCat && visibles.length === 0 && (
-                <div style={{ background: "#fff", border: "1px solid var(--line)", borderRadius: 6, padding: 36, textAlign: "center" }}>
-                  <p style={{ margin: "0 0 16px" }}>No encontramos productos con esos filtros. Cuéntanos qué necesitas y te cotizamos a la medida.</p>
-                  <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
-                    {(q || calibre || soloDisp || fam !== "todo") && <button className="btn line" onClick={() => { setQ(""); setCalibre(""); setSoloDisp(false); setFam("todo"); setCats(null); }}>Quitar filtros</button>}
-                    <button className="btn red" onClick={() => setChat(true)}>Hablar con un asesor</button>
-                  </div>
-                </div>
-              )}
-              <div className="pgrid">
-                {visibles.slice(0, limite).map(p => {
+  const tarjeta = p => {
                   const d = DISP[p.disponibilidad] || DISP.bajo_pedido;
                   const spec = [p.calibre && `Cal ${p.calibre}`, p.medida, p.color].filter(Boolean).join(" · ");
                   return (
@@ -246,24 +147,39 @@ export default function WebPublica() {
                       </button>
                       <div className="bd">
                         <div className="ct">{catNombre(p.categoria)}</div>
-                        <button className="nm" onClick={() => setProd(p)}><Marca t={p.nombre} q={q} /></button>
-                        {spec && <div className="spc"><Marca t={spec} q={q} /></div>}
+                        <button className="nm" onClick={() => setProd(p)}>{p.nombre}</button>
+                        {spec && <div className="spc">{spec}</div>}
                         <div className="pr">{p.precio ? <>{money(p.precio)} <small>/ {p.unidad}</small></> : <span className="cq">Precio por cotización</span>}</div>
                         <button className="btn dark sm" onClick={() => cambiar(p.id, 1)}>{carrito[p.id] ? `En cotización (${carrito[p.id]}) · +1` : "Agregar a cotización"}</button>
                       </div>
                     </article>
                   );
-                })}
-              </div>
-              {visibles.length > limite && (
-                <div className="vermas">
-                  <button className="btn line" onClick={() => setLimite(l => l + 24)}>Ver más productos</button>
-                  <button className="btn dark" onClick={() => setLimite(visibles.length)}>Mostrar los {visibles.length}</button>
-                </div>
-              )}
-            </div>
+                };
+  const tituloHero = String(cfg.heroTitulo || "").replace(/\*/g, "");
+
+  return (
+    <div className="fx">
+      {cfg.banner && <div className="aviso">{cfg.banner}</div>}
+      <header className={"hd" + (bajo || menu ? " solida" : "")}>
+        <div className="wrap">
+          <a href="#inicio" className="logo"><img src="/web/logo.png" alt={cfg.titulo} width="150" height="46" /></a>
+          <nav id="menu-nav" aria-label="Principal" className={"nav" + (menu ? " open" : "")}>
+            {[["productos", "Productos"], ["calibres", "Calibres"], ["nosotros", "Planta"], ["preguntas", "Preguntas"], ["sedes", "Sedes"]].map(([h, t]) => <a key={h} href={"#" + h} onClick={() => setMenu(false)}>{t}</a>)}
+          </nav>
+          <div className="acts">
+            {waNum && <a className="btn wa sm" href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer"><Ico d={I.wa} size={18} /> WhatsApp</a>}
+            <button className="btn line sm" onClick={() => setVerCuenta(true)} aria-label={cuenta.user ? "Mi cuenta" : "Ingresar o crear cuenta"}>{cuenta.user ? "Mi cuenta" : "Ingresar"}</button>
+            <button className="btn red sm cot-btn" onClick={() => setVerCarro(true)}>Cotización {nCot > 0 && <span className="n" aria-label={`${nCot} en la cotización`}>{nCot}</span>}</button>
+            <button className="burger" onClick={() => setMenu(m => !m)} aria-label={menu ? "Cerrar menú" : "Abrir menú"} aria-expanded={menu} aria-controls="menu-nav">{menu ? "×" : "☰"}</button>
+          </div>
         </div>
-      </section>
+      </header>
+
+      <Portada titulo={tituloHero} texto={cfg.heroSubtitulo} onArmar={calcularCerca} onVer={() => ir("productos")} waHref={waNum && waLink(waNum, waTxt)} />
+
+      <Explorador sel={sel} setSel={setSel} productos={data.productos} tarjeta={tarjeta} buscar={buscar} onAgregar={agregarCerca} onChat={preguntar} errCat={errCat} cargando={cargando} />
+
+      <Calibres onCotizar={preguntar} />
 
       <Fabrica texto={cfg.nosotros} />
 
@@ -314,7 +230,7 @@ export default function WebPublica() {
       </footer>
 
       <div className="barra">
-        <button onClick={() => ir("armar")}>Armar cerca</button>
+        <button onClick={calcularCerca}>Calcular</button>
         {waNum && <a href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer">WhatsApp</a>}
         <button className="r" onClick={() => setVerCarro(true)}>Cotización{nCot > 0 && ` (${nCot})`}</button>
       </div>

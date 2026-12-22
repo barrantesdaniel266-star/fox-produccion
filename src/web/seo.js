@@ -5,7 +5,7 @@ import { CONFIG_DEFAULT } from "./configDefault.js";
 
 export const SITIO = "https://telefoxsas.com";
 export const SEO_TITULO = "Mallas eslabonadas y cerramientos en Bogotá | Mallas Fox";
-export const SEO_DESC = "Fábrica en Bogotá de malla eslabonada, malla en PVC a pedido, postes, alambre de púas, concertina, cable y gaviones. Cotiza por WhatsApp o chat.";
+export const SEO_DESC = "Fábrica en Bogotá de malla eslabonada, malla en PVC a pedido, postes, alambre de púas, cables y gaviones. Cotiza por WhatsApp o chat.";
 
 export const PREGUNTAS = [
   ["¿Dónde queda Mallas y Alambres Fox?", "En Bogotá, con dos sedes: Centro, en la Calle 12 # 15-87, y Santa Lucía, en la Cra 22 # 44 Sur - 62."],
@@ -24,7 +24,7 @@ export const negocio = () => ({
   address: { "@type": "PostalAddress", streetAddress: "Calle 12 # 15-87", addressLocality: "Bogotá", addressCountry: "CO" },
   department: [["Sede Centro", "Calle 12 # 15-87", "+573214240407"], ["Sede Santa Lucía", "Cra 22 # 44 Sur - 62", "+573107541094"]].map(([n, d, t]) => (
     { "@type": "HardwareStore", name: `${CONFIG_DEFAULT.titulo} - ${n}`, telephone: t, image: SITIO + "/web/img/hero-rollos.jpg", address: { "@type": "PostalAddress", streetAddress: d, addressLocality: "Bogotá", addressCountry: "CO" } })),
-  hasOfferCatalog: { "@type": "OfferCatalog", name: "Productos", itemListElement: FAMILIAS.flatMap(f => f.tipos.map(t => ({ "@type": "Offer", itemOffered: { "@type": "Product", name: t.n, category: f.n, image: SITIO + t.foto } }))) },
+  hasOfferCatalog: { "@type": "OfferCatalog", name: "Productos", itemListElement: FAMILIAS.flatMap(f => f.tipos.map(t => ({ "@type": "Offer", itemOffered: { "@type": "Product", name: t.n, category: f.n, ...(t.foto ? { image: SITIO + t.foto } : {}) } }))) },
 });
 
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
