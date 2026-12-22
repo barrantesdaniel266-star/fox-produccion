@@ -512,35 +512,39 @@ export default function App(){
   },[user?.username,user?.authMethod]);
   const datosListos=!!user&&(user.authMethod!=="microsoft"||authListo);
 
+  // Si Firestore rechaza o corta una lectura (cuota diaria, permisos, sin conexión) NO se calla: se avisa arriba,
+  // porque la lista quedaría con lo poco que hay en el caché del navegador y parecería que se perdieron datos.
+  const [erroresDatos,setErroresDatos]=useState({});
+  const errDatos=nombre=>err=>{ console.error("Lectura de "+nombre+":",err); setErroresDatos(p=>({...p,[nombre]:mensajeError(err,"No se pudo leer")})); };
   const [movimientos,setMovimientos]=useState([]);
   useEffect(()=>{
     if(!datosListos) return;
     const q2=query(collection(db,"movimientos"),orderBy("timestamp","desc"));
-    return onSnapshot(q2,snap=>setMovimientos(snap.docs.map(d=>d.data())),()=>{});
+    return onSnapshot(q2,snap=>setMovimientos(snap.docs.map(d=>d.data())),errDatos("movimientos"));
   },[datosListos]);
 
   const [inventario,setInventario]=useState([]);
   useEffect(()=>{
     if(!datosListos) return;
-    return onSnapshot(collection(db,"inventario"),snap=>setInventario(snap.docs.map(d=>d.data())),()=>{});
+    return onSnapshot(collection(db,"inventario"),snap=>setInventario(snap.docs.map(d=>d.data())),errDatos("inventario"));
   },[datosListos]);
 
   const [remisiones,setRemisiones]=useState([]);
   useEffect(()=>{
     if(!datosListos) return;
-    return onSnapshot(collection(db,"remisiones"),snap=>setRemisiones(snap.docs.map(d=>normalizarDoc(d.data()))),()=>{});
+    return onSnapshot(collection(db,"remisiones"),snap=>setRemisiones(snap.docs.map(d=>normalizarDoc(d.data()))),errDatos("remisiones"));
   },[datosListos]);
   const [clientes,setClientes]=useState([]);
   const [conversaciones,setConversaciones]=useState([]);
   useEffect(()=>{
     if(!datosListos||!["gerencia","vendedora"].includes(user?.role)) return;
-    return onSnapshot(collection(db,"conversaciones"),snap=>setConversaciones(snap.docs.map(d=>({id:d.id,...d.data()}))),()=>{});
+    return onSnapshot(collection(db,"conversaciones"),snap=>setConversaciones(snap.docs.map(d=>({id:d.id,...d.data()}))),errDatos("conversaciones"));
   },[datosListos,user?.role]);
   const chatsSinLeer=conversaciones.filter(c=>c.sinLeerStaff&&c.estado!=="cerrada").length;
 
   useEffect(()=>{
     if(!datosListos) return;
-    return onSnapshot(collection(db,"clientes"),snap=>setClientes(snap.docs.map(d=>d.data())),()=>{});
+    return onSnapshot(collection(db,"clientes"),snap=>setClientes(snap.docs.map(d=>d.data())),errDatos("clientes"));
   },[datosListos]);
 
   useEffect(()=>{
@@ -548,7 +552,7 @@ export default function App(){
     const q=query(collection(db,"orders"),orderBy("timestamp","desc"));
     return onSnapshot(q,
       snap=>{ setOrders(snap.docs.map(d=>d.data())); setReady(true); },
-      err=>{ console.error(err); setDbErr(true); setReady(true); }
+      err=>{ console.error(err); errDatos("órdenes")(err); setDbErr(true); setReady(true); }
     );
   },[datosListos]);
 
@@ -595,7 +599,7 @@ export default function App(){
 
   if(user&&!ready)return <Splash error={dbErr}/>;
   if(!user)return <Login onLogin={login}/>;
-  return <Shell user={user} onLogout={logout} orders={orders} movimientos={movimientos} inventario={inventario} remisiones={remisiones} clientes={clientes} conversaciones={conversaciones} chatsSinLeer={chatsSinLeer}/>;
+  return <Shell user={user} onLogout={logout} orders={orders} movimientos={movimientos} inventario={inventario} remisiones={remisiones} clientes={clientes} conversaciones={conversaciones} chatsSinLeer={chatsSinLeer} erroresDatos={erroresDatos}/>;
 }
 
 // ═══ SPLASH ════════════════════════════════════════════════
@@ -692,7 +696,7 @@ function Login({onLogin}){
 }
 
 // ═══ SHELL ═════════════════════════════════════════════════
-function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],clientes=[],conversaciones=[],chatsSinLeer=0}){
+function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],clientes=[],conversaciones=[],chatsSinLeer=0,erroresDatos={}}){
   // tab init deferred below after isLogistica is defined
   const [modal,setModal]=useState(null);
   const [saving,setSaving]=useState(false);
@@ -1149,6 +1153,12 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
 
       <div style={{maxWidth:1280,margin:"0 auto",padding:16}}>
         <ErrorBoundary key={tab}>
+        {Object.keys(erroresDatos).length>0&&(
+          <div role="alert" style={{background:"#fef2f2",border:"2px solid #b91c1c",color:"#7f1d1d",borderRadius:10,padding:"12px 16px",marginBottom:14,fontSize:14.5,lineHeight:1.5}}>
+            <b>⚠️ Faltan datos por cargar: {Object.keys(erroresDatos).join(", ")}.</b> No se ha borrado nada: la información sigue guardada en Firebase, pero este navegador no pudo leerla completa y por eso se ven pocas ventas o cotizaciones.
+            <div style={{marginTop:4}}>{[...new Set(Object.values(erroresDatos))][0]}</div>
+          </div>
+        )}
         {tab==="tablero"&&<Tablero user={user} orders={orders} remisiones={remisiones} inventario={inventario} movimientos={movimientos} conversaciones={conversaciones} clientes={clientes} H={TABLERO_H}/>}
         {tab==="machines"&&<MachinesTab machines={MACHINES} orders={orders} user={user} isG={isG} canProd={canProd}
           onItemClick={(ord,it,idx)=>canProd&&setModal({t:"complete",order:ord,item:it,itemIndex:idx})}
@@ -3329,19 +3339,19 @@ function VentasTab({remisiones,user,canProd,onNueva,onConvertir,onImprimir,onEdi
     <div>
       <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap",alignItems:"center"}}>
         <div style={{display:"flex",gap:6}}>
-          {[["todas","Todas"],["remisiones","Remisiones"],["cotizaciones","Cotizaciones"]].map(([v,l])=>(
+          {[["todas","Todas"],["remisiones","Ventas (remisiones)"],["cotizaciones","Cotizaciones"]].map(([v,l])=>(
             <button key={v} onClick={()=>setFiltro(v)} style={{background:filtro===v?"#1e293b":"#f8fafc",border:"1.5px solid",borderColor:filtro===v?"#1e293b":"#e2e8f0",borderRadius:8,padding:"6px 14px",cursor:"pointer",fontSize:13,fontWeight:600,color:filtro===v?"#fff":"#64748b"}}>{l}</button>
           ))}
         </div>
         <input style={{...inp,flex:1,minWidth:160}} placeholder="Buscar por N° o cliente..." value={q} onChange={e=>setQ(e.target.value)}/>
         {canProd&&<button onClick={()=>onNueva("cotizacion")} style={{...btnS,fontWeight:700}}>+ Cotización</button>}
-        {canProd&&<button onClick={()=>onNueva("remision")} style={btnR}>+ Nueva Remisión</button>}
+        {canProd&&<button onClick={()=>onNueva("remision")} style={btnR}>+ Nueva venta (remisión)</button>}
       </div>
       <div style={{fontSize:14,color:"#94a3b8",marginBottom:10}}>{lista.length} documento(s)</div>
       {lista.length===0?(
         <div style={{background:"#fff",borderRadius:14,border:"1px solid #e2e8f0",textAlign:"center",padding:"56px 0",color:"#94a3b8",boxShadow:"0 1px 3px rgba(15,23,42,.08), 0 8px 20px -6px rgba(15,23,42,.22)"}}>
           <div style={{fontSize:34,marginBottom:10}}>🧾</div>
-          <div style={{fontWeight:600}}>Aún no hay remisiones ni cotizaciones</div>
+          <div style={{fontWeight:600}}>Aún no hay ventas (remisiones) ni cotizaciones</div>
         </div>
       ):(
         <div style={{display:"flex",flexDirection:"column",gap:8}}>
@@ -3350,7 +3360,7 @@ function VentasTab({remisiones,user,canProd,onNueva,onConvertir,onImprimir,onEdi
             return(
               <div key={d.id} style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:12,padding:"12px 14px",boxShadow:"0 1px 3px rgba(15,23,42,.08), 0 8px 20px -6px rgba(15,23,42,.22)"}}>
                 <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:4}}>
-                  <span style={{background:esRem?"#fef2f2":"#eff6ff",color:esRem?RED:"#1d4ed8",borderRadius:999,padding:"1px 10px",fontSize:12,fontWeight:800}}>{esRem?"REMISIÓN":"COTIZACIÓN"}</span>
+                  <span style={{background:esRem?"#fef2f2":"#eff6ff",color:esRem?RED:"#1d4ed8",borderRadius:999,padding:"1px 10px",fontSize:12,fontWeight:800}}>{esRem?"VENTA · REMISIÓN":"COTIZACIÓN"}</span>
                   <span style={{fontWeight:900,color:"#1e293b",fontSize:16}}>N° {d.numero}</span>
                   <span style={{fontWeight:600,color:"#334155",fontSize:15}}>{d.cliente?.nombre||"—"}</span>
                   {esRem&&d.origen&&<span style={{fontSize:12,color:"#94a3b8"}}>· {d.origen==="stock"?"desde stock":"desde producción"}</span>}
@@ -3584,7 +3594,7 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,editar=null,user,inventario,o
       )}
       {/* Tipo + origen */}
       <div style={{display:(desde||editar)?"none":"flex",gap:8,marginBottom:12,flexWrap:"wrap"}}>
-        {[["remision","Remisión (venta)"],["cotizacion","Cotización"]].map(([v,l])=>(
+        {[["remision","Venta (remisión)"],["cotizacion","Cotización"]].map(([v,l])=>(
           <button key={v} onClick={()=>{setTipo(v);if(v==="cotizacion"&&items.length===0)setItems([lineaNueva()]);}} style={{flex:1,minWidth:130,border:`2px solid ${tipo===v?RED:"#e2e8f0"}`,background:tipo===v?"#fef2f2":"#fff",borderRadius:10,padding:"8px",cursor:"pointer",fontWeight:700,color:tipo===v?RED:"#334155"}}>{l}</button>
         ))}
       </div>
@@ -3823,7 +3833,7 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,editar=null,user,inventario,o
               <span style={{fontSize:14,color:"#64748b"}}>Debe</span>
               <span style={{fontSize:15,fontWeight:800,color:saldo>0?RED:GREEN}}>{cop(saldo)}</span>
             </div>
-            <div style={{fontSize:11,color:"#94a3b8",marginTop:6}}>Los abonos posteriores se registran desde la lista de remisiones con «Registrar abono».</div>
+            <div style={{fontSize:11,color:"#94a3b8",marginTop:6}}>Los abonos posteriores se registran desde la lista de ventas (remisiones) con «Registrar abono».</div>
           </div>
         )}
       </div>
@@ -4213,7 +4223,7 @@ function ClienteDetalleModal({cli,orders,remisiones,onClose,onEditar,onVerOrden}
             const esRem=d.tipo==="remision";
             return(
               <div key={d.id} style={{display:"flex",alignItems:"center",gap:8,border:"1px solid #e2e8f0",borderRadius:10,padding:"8px 12px"}}>
-                <span style={{background:esRem?"#fef2f2":"#eff6ff",color:esRem?RED:"#1d4ed8",borderRadius:999,padding:"1px 8px",fontSize:11,fontWeight:800}}>{esRem?"REMISIÓN":"COTIZACIÓN"}</span>
+                <span style={{background:esRem?"#fef2f2":"#eff6ff",color:esRem?RED:"#1d4ed8",borderRadius:999,padding:"1px 8px",fontSize:11,fontWeight:800}}>{esRem?"VENTA · REMISIÓN":"COTIZACIÓN"}</span>
                 <span style={{fontWeight:700,color:"#1e293b",fontSize:14}}>N° {d.numero}</span>
                 <span style={{fontSize:12,color:"#94a3b8"}}>{fmtDate(d.timestamp)}</span>
                 <span style={{marginLeft:"auto",fontWeight:700,color:"#1e293b"}}>{cop(d.total)}</span>
