@@ -60,7 +60,7 @@ service cloud.firestore {
       allow list: if puedeEscribir();
       allow create: if esAnonimo()
         && request.resource.data.clienteUid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['clienteUid','clienteNombre','clienteContacto','vendedoraAsignada','estado','ultimoMensaje','ts','sinLeerStaff','origen'])
+        && request.resource.data.keys().hasOnly(['clienteUid','clienteNombre','clienteContacto','vendedoraAsignada','estado','ultimoMensaje','ts','sinLeerStaff','origen','autorizaDatos'])
         && request.resource.data.clienteNombre is string && request.resource.data.clienteNombre.size() <= 80
         && request.resource.data.clienteContacto is string && request.resource.data.clienteContacto.size() <= 30;
       allow create: if puedeEscribir();
@@ -92,7 +92,7 @@ service cloud.firestore {
       allow get: if (esCliente() && request.auth.uid == uid) || esGerencia();
       allow list: if esGerencia();
       allow create: if esCliente() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['nombre','celular','email','tipoPersona','docTipo','docNumero','creadoTs','ultimoAcceso'])
+        && request.resource.data.keys().hasOnly(['nombre','celular','email','tipoPersona','docTipo','docNumero','creadoTs','ultimoAcceso','consentimiento','consentimientos'])
         && txt(request.resource.data.nombre, 80) && txt(request.resource.data.celular, 30)
         && request.resource.data.email == request.auth.token.email.lower()
         && !request.resource.data.email.matches('.*@telefoxsas[.]com')
@@ -101,7 +101,7 @@ service cloud.firestore {
         && request.resource.data.docNumero.matches('^[0-9A-Za-z.\\- ]{0,30}$')
         && request.resource.data.creadoTs is int && request.resource.data.ultimoAcceso is int;
       allow update: if esCliente() && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre','celular','tipoPersona','docTipo','docNumero','ultimoAcceso'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre','celular','tipoPersona','docTipo','docNumero','ultimoAcceso','consentimiento','consentimientos'])
         && txt(request.resource.data.nombre, 80) && txt(request.resource.data.celular, 30)
         && request.resource.data.tipoPersona in ['persona','empresa']
         && request.resource.data.docTipo in ['CC','CE','Pasaporte','NIT']

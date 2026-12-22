@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { Consentimiento, VERSION_POLITICA } from "./datosLegales.jsx";
 import { signInAnonymously } from "firebase/auth";
 import { collection, doc, setDoc, getDoc, onSnapshot, query, where } from "firebase/firestore";
 import { db, auth } from "../firebase.js";
@@ -144,16 +145,22 @@ export default function ChatCliente({ abierto, setAbierto, solicitud, color }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conv?.id]);
 
+  const [acepto, setAcepto] = useState(false);
+  const [ofertas, setOfertas] = useState(false);
   const iniciar = async () => {
+    if (!acepto) { setErr("Para iniciar el chat debes autorizar el tratamiento de tus datos."); return null; }
     if (nombre.trim().length < 2) { setErr("Escribe tu nombre."); return null; }
     if (celular.replace(/\D/g, "").length < 7) { setErr("Escribe un celular válido (mínimo 7 dígitos)."); return null; }
     const u = await sesion();
     const id = "c_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const ts = Date.now();
-    await setDoc(doc(db, "conversaciones", id), {
+    const datos = {
       clienteUid: u.uid, clienteNombre: nombre.trim().slice(0, 80), clienteContacto: celular.trim().slice(0, 30),
       vendedoraAsignada: "", estado: "abierta", ultimoMensaje: "", ts, sinLeerStaff: false, origen: "web",
-    });
+    };
+    // Si las reglas publicadas aún no admiten la prueba de autorización, el chat se crea igual.
+    try { await setDoc(doc(db, "conversaciones", id), { ...datos, autorizaDatos: { version: VERSION_POLITICA, ts, ofertas } }); }
+    catch (e) { if (e?.code !== "permission-denied") throw e; await setDoc(doc(db, "conversaciones", id), datos); }
     guardarJ(LS_DATOS, { nombre: nombre.trim(), celular: celular.trim() });
     const c = { id, nombre: nombre.trim(), uid: u.uid };
     guardar(c); setConv(c);
@@ -213,6 +220,7 @@ export default function ChatCliente({ abierto, setAbierto, solicitud, color }) {
               <p style={{ margin: 0, fontSize: 14, color: "#475569" }}>Déjanos tus datos y una asesora te atiende por aquí.</p>
               <input className="fxc-in" value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Tu nombre" maxLength={80} aria-label="Tu nombre" autoComplete="name" />
               <input className="fxc-in" value={celular} onChange={e => setCelular(e.target.value)} placeholder="Celular / WhatsApp" inputMode="tel" maxLength={30} aria-label="Celular" autoComplete="tel" />
+              <Consentimiento acepto={acepto} setAcepto={setAcepto} ofertas={ofertas} setOfertas={setOfertas} />
               {err && <div role="alert" style={{ color: "#dc2626", fontSize: 13 }}>{err}</div>}
               <button className="fxc-btn" disabled={enviando} style={{ background: color, color: "#fff" }}>{enviando ? "Conectando…" : "Iniciar chat"}</button>
             </form>

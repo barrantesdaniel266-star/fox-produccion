@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, sendPasswordResetEmail } from "firebase/auth";
 import { collection, query, where, onSnapshot, doc, getDoc, setDoc, updateDoc, addDoc } from "firebase/firestore";
 import { authCuenta, dbCuenta, mensajeError } from "../firebase.js";
+import { Consentimiento, registrarConsentimiento } from "./datosLegales.jsx";
 
 const LS_DATOS = "fox_chat_datos"; // mismo formato que usa el chat: { nombre, celular }
 
@@ -70,6 +71,8 @@ function Acceso({ cuenta }) {
   const [f, setF] = useState({ nombre: "", celular: "", correo: "", clave: "", tipoPersona: "persona", docTipo: "CC", docNumero: "" });
   const [err, setErr] = useState(""); const [ok, setOk] = useState(""); const [ocupado, setOcupado] = useState(false);
   const set = k => e => setF(x => ({ ...x, [k]: e.target.value }));
+  const [acepto, setAcepto] = useState(false);
+  const [ofertas, setOfertas] = useState(false);
   const cambiar = m => { setModo(m); setErr(""); setOk(""); };
 
   const enviar = async e => {
@@ -85,16 +88,18 @@ function Acceso({ cuenta }) {
         await signInWithEmailAndPassword(authCuenta, mail, f.clave);
       } else {
         if (f.nombre.trim().length < 2) throw { code: "x-nombre" };
+        if (!acepto) throw { code: "x-acepto" };
         if (DOMINIO_INTERNO.test(mail)) throw { code: "x-interno" };
         if (!/^[0-9A-Za-z.\- ]{0,30}$/.test(f.docNumero)) throw { code: "x-doc" };
         const c = await createUserWithEmailAndPassword(authCuenta, mail, f.clave);
         await updateProfile(c.user, { displayName: f.nombre.trim() });
         const p = { nombre: f.nombre.trim(), celular: f.celular.trim().slice(0, 30), email: mail, tipoPersona: f.tipoPersona, docTipo: f.tipoPersona === "empresa" ? "NIT" : f.docTipo, docNumero: f.docNumero.trim(), creadoTs: Date.now(), ultimoAcceso: Date.now() };
         await setDoc(doc(dbCuenta, "usuariosWeb", c.user.uid), p);
+        await registrarConsentimiento(c.user.uid, "cuenta-web", ofertas);
         cuenta.setPerfil(p);
       }
     } catch (x) {
-      setErr(x.code === "x-nombre" ? "Escribe tu nombre." : x.code === "x-interno" ? "Ese correo es del personal de Fox. Usa tu correo personal." : x.code === "x-doc" ? "El documento solo admite letras, números, puntos y guiones." : msg(x));
+      setErr(x.code === "x-nombre" ? "Escribe tu nombre." : x.code === "x-acepto" ? "Para crear la cuenta debes autorizar el tratamiento de tus datos." : x.code === "x-interno" ? "Ese correo es del personal de Fox. Usa tu correo personal." : x.code === "x-doc" ? "El documento solo admite letras, números, puntos y guiones." : msg(x));
     }
     setOcupado(false);
   };
@@ -117,6 +122,7 @@ function Acceso({ cuenta }) {
       </>}
       <label>Correo<input type="email" value={f.correo} onChange={set("correo")} autoComplete="email" /></label>
       {modo !== "clave" && <label>Contraseña<input type="password" value={f.clave} onChange={set("clave")} autoComplete={modo === "entrar" ? "current-password" : "new-password"} /></label>}
+      {modo === "crear" && <Consentimiento acepto={acepto} setAcepto={setAcepto} ofertas={ofertas} setOfertas={setOfertas} />}
       {err && <p className="cu-e" role="alert">{err}</p>}
       {ok && <p className="cu-o" role="status">{ok}</p>}
       <button className="btn red" disabled={ocupado}>{ocupado ? "Un momento…" : modo === "entrar" ? "Ingresar" : modo === "crear" ? "Crear mi cuenta" : "Enviar enlace"}</button>

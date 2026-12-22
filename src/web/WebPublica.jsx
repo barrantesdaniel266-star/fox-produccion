@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import ChatCliente from "./ChatCliente.jsx";
 import { CuentaPanel, useClienteWeb, guardarCotizacionCuenta, prellenarChat } from "./Cuenta.jsx";
-import Hero from "./Hero.jsx";
-import { useReveal } from "./motion.jsx";
+import { Portada, Familias, Guia, Fabrica } from "./Secciones.jsx";
+import Configurador from "./Configurador.jsx";
+import MiTerreno from "./MiTerreno.jsx";
+import FondoMalla from "./FondoMalla.jsx";
+import { FAMILIAS, familiaDe } from "./familias.js";
 import { buscarEn, trozos } from "../buscador.js";
 import { CONFIG_DEFAULT } from "./configDefault.js";
 import { money, telefonosWa, waLink, mapaEmbed, mapaRuta, fotoCategoria, catNombre, DISP } from "./webUtils.js";
@@ -17,25 +20,10 @@ const CAMPOS_WEB = [
 // Texto con las coincidencias resaltadas
 const Marca = ({ t, q }) => trozos(t, q).map((s, i) => s.hit ? <mark key={i}>{s.t}</mark> : <React.Fragment key={i}>{s.t}</React.Fragment>);
 const NUMEROS = ["", "Un", "Dos", "Tres", "Cuatro", "Cinco", "Seis"];
+const CLAVE_COT = "fx-cotizacion";
+const guardado = () => { try { return JSON.parse(localStorage.getItem(CLAVE_COT)) || {}; } catch { return {}; } };
 
 const ROJO = "#E13E30";
-// Grupos de productos (mismos nombres que el Inventario del sistema). `f` = foto del grupo;
-// sin foto se muestra una tarjeta de marca hasta que se agregue una.
-const GRUPOS = [
-  { n: "Malla Eslabonada", f: "/web/img/malla.jpg" },
-  { n: "Malla PVC", f: "/web/img/hero-rollos.jpg" },
-  { n: "Malla Ondulada" },
-  { n: "Malla", f: "/web/img/rollos.jpg" },
-  { n: "Postes", f: "/web/img/tubos.jpg" },
-  { n: "Alambre" },
-  { n: "Alambre de Púas" },
-  { n: "Gaviones" },
-  { n: "Concertina" },
-  { n: "Cable" },
-  { n: "Tubos", f: "/web/img/tubos.jpg" },
-  { n: "Accesorios" },
-];
-
 // Íconos de línea (sin dependencias)
 const Ico = ({ d, size = 22, sw = 2 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -58,14 +46,17 @@ export default function WebPublica() {
   const [data, setData] = useState({ productos: [], config: {} });
   const [cargando, setCargando] = useState(true);
   const [errCat, setErrCat] = useState("");
-  const [cat, setCat] = useState("Todas");
+  const [fam, setFam] = useState("todo");
+  const [cats, setCats] = useState(null);   // subconjunto de categorías dentro de la familia (null = todas)
   const [q, setQ] = useState("");
   const [calibre, setCalibre] = useState("");
   const [soloDisp, setSoloDisp] = useState(false);
   const [orden, setOrden] = useState("rel");
   const [limite, setLimite] = useState(24);
   const [prod, setProd] = useState(null);
-  const [carrito, setCarrito] = useState({});
+  const [carrito, setCarrito] = useState(() => guardado().carrito || {});
+  const [armados, setArmados] = useState(() => guardado().armados || []);   // cercas armadas en el configurador
+  useEffect(() => { try { localStorage.setItem(CLAVE_COT, JSON.stringify({ carrito, armados })); } catch {} }, [carrito, armados]);
   const [verCarro, setVerCarro] = useState(false);
   const [chat, setChat] = useState(false);
   const [solicitud, setSolicitud] = useState(null);
@@ -74,7 +65,6 @@ export default function WebPublica() {
   const cuenta = useClienteWeb();
   // Con cuenta, el chat arranca con nombre y celular ya llenos (los lee de localStorage)
   useEffect(() => { prellenarChat(cuenta.perfil); }, [cuenta.perfil]);
-  const raiz = useRef(null);
 
   // Tipografías de marca (Archivo para títulos, Inter para texto)
   useEffect(() => {
@@ -84,7 +74,7 @@ export default function WebPublica() {
     });
     const l = document.createElement("link");
     l.id = "fx-fonts"; l.rel = "stylesheet";
-    l.href = "https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800;900&family=Inter:wght@400;500;600;700&display=swap";
+    l.href = "https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,600..900&family=Inter:wght@400;500;600;700&display=swap";
     document.head.appendChild(l);
   }, []);
 
@@ -146,49 +136,40 @@ export default function WebPublica() {
     });
   }, [cfg.titulo, cfg.email, cfg.instagram, cfg.facebook, JSON.stringify(sedes)]);
 
-  // Aparición al hacer scroll (movimiento único, ver motion.jsx)
-  useReveal(raiz, cargando);
-
-  // Grupos fijos de Fox (con su conteo real); si hay productos en otra categoría, se agrega al final
-  const categorias = useMemo(() => {
-    const m = {};
-    data.productos.forEach(p => { m[p.categoria] = (m[p.categoria] || 0) + 1; });
-    const base = GRUPOS.map(g => ({ ...g, c: m[g.n] || 0 }));
-    const extra = Object.keys(m).filter(n => !GRUPOS.some(g => g.n === n)).map(n => ({ n, c: m[n], f: fotoCategoria(n) }));
-    return [...base, ...extra];
-  }, [data.productos]);
-  const calibres = useMemo(() => [...new Set(data.productos.filter(p => cat === "Todas" || p.categoria === cat).map(p => p.calibre).filter(Boolean))].sort((a, b) => parseFloat(a) - parseFloat(b)), [data.productos, cat]);
+  const conteo = useMemo(() => data.productos.reduce((m, p) => ({ ...m, [p.categoria]: (m[p.categoria] || 0) + 1 }), {}), [data.productos]);
+  const enFamilia = p => (fam === "todo" || familiaDe(p.categoria) === fam) && (!cats || cats.includes(p.categoria));
+  const calibres = useMemo(() => [...new Set(data.productos.filter(enFamilia).map(p => p.calibre).filter(Boolean))].sort((a, b) => parseFloat(a) - parseFloat(b)), [data.productos, fam, cats]);
 
   // Con texto escrito, el motor ordena por relevancia y tolera tildes, plurales, sinónimos y errores de dedo
   const visibles = useMemo(() => {
     const hayQ = q.trim().length > 0;
     const base = hayQ ? buscarEn(data.productos, CAMPOS_WEB, q, { limite: 100000 }).map(r => r.item) : data.productos;
     let l = base.filter(p =>
-      (cat === "Todas" || p.categoria === cat) &&
+      enFamilia(p) &&
       (!calibre || p.calibre === calibre) &&
       (!soloDisp || p.disponibilidad !== "bajo_pedido"));
     if (orden === "precio-asc") l = [...l].sort((a, b) => (a.precio || 1e12) - (b.precio || 1e12));
     else if (orden === "precio-desc") l = [...l].sort((a, b) => (b.precio || 0) - (a.precio || 0));
     else if (orden === "nombre") l = [...l].sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), "es"));
     return l;   // "rel": con texto, orden de relevancia; sin texto, el orden del catálogo
-  }, [data.productos, cat, q, calibre, soloDisp, orden]);
-  useEffect(() => { setLimite(24); }, [cat, q, calibre, soloDisp, orden]);
+  }, [data.productos, fam, cats, q, calibre, soloDisp, orden]);
+  useEffect(() => { setLimite(24); }, [fam, cats, q, calibre, soloDisp, orden]);
 
   const lineas = data.productos.filter(p => carrito[p.id] > 0).map(p => ({ p, n: carrito[p.id] }));
-  const nCot = lineas.length;
+  const nCot = lineas.length + armados.length;
   const total = lineas.reduce((s, { p, n }) => s + (p.precio ? p.precio * n : 0), 0);
-  const sinPrecio = lineas.some(({ p }) => !p.precio);
+  const sinPrecio = lineas.some(({ p }) => !p.precio) || armados.length > 0;
   const cambiar = (id, d) => setCarrito(c => {
     const n = Math.max(0, Math.floor((c[id] || 0) + d));
     const x = { ...c }; if (n) x[id] = n; else delete x[id]; return x;
   });
   const textoCot = () => {
     const l = lineas.map(({ p, n }) => `• ${n} ${p.unidad}: ${p.nombre}${p.precio ? ` (${money(p.precio)}/${p.unidad})` : " (a cotizar)"}`).join("\n");
-    return `Solicito cotización:\n${l}\n${total ? `Estimado referencial: ${money(total)}${sinPrecio ? " + ítems a cotizar" : ""}` : "Precios por confirmar"}`;
+    return `Solicito cotización:\n${[...armados.map(a => "• " + a.texto), l].filter(Boolean).join("\n")}\n${total ? `Estimado referencial: ${money(total)}${sinPrecio ? " + ítems a cotizar" : ""}` : "Precios por confirmar"}`;
   };
   const pedirChat = () => {
     // Con cuenta, además del chat se guarda el registro en «Mis cotizaciones» (sin cuenta todo sigue igual)
-    guardarCotizacionCuenta(cuenta.user, cuenta.perfil, textoCot(), lineas.map(({ p, n }) => ({ id: p.id, nombre: p.nombre, cant: n, unidad: p.unidad || "", precio: p.precio || 0 })));
+    guardarCotizacionCuenta(cuenta.user, cuenta.perfil, textoCot(), lineas.map(({ p, n }) => ({ id: p.id, nombre: p.nombre, cant: n, unidad: p.unidad || "", precio: p.precio || 0 })).concat(armados.map(a => ({ id: a.id, nombre: a.nombre, cant: 1, unidad: "cerca", precio: 0 }))));
     setSolicitud({ n: Date.now(), texto: textoCot() }); setVerCarro(false); setChat(true);
   };
 
@@ -203,29 +184,14 @@ export default function WebPublica() {
     return () => { document.body.style.overflow = ""; };
   }, [prod, verCarro]);
 
-  const irCatalogo = c => { setCat(c); setCalibre(""); setMenu(false); setTimeout(() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" }), 30); };
-
-  // Calculadora de cerramiento
-  const [calc, setCalc] = useState({ largo: "", alto: "2", tipo: "Malla eslabonada" });
-  const L = parseFloat(calc.largo) || 0, H = parseFloat(calc.alto) || 0;
-  const area = +(L * H).toFixed(1);
-  const postes = L > 0 ? Math.ceil(L / 2.5) + 1 : 0;
-  const pedirCalc = () => {
-    setSolicitud({ n: Date.now(), texto: `Quiero cotizar un cerramiento:\n• Material: ${calc.tipo}\n• Perímetro: ${L} m\n• Altura: ${H} m\n• Área aprox.: ${area} m²\n• Postes aprox.: ${postes}` });
-    setChat(true);
-  };
-
-  const tituloHero = String(cfg.heroTitulo || "").split(/(\*[^*]+\*)/g).map((s, i) => /^\*.*\*$/.test(s) ? <em key={i}>{s.slice(1, -1)}</em> : s);
-  const escenas = [
-    { k: "fab", corto: "Fabricantes", foto: cfg.imagenHero || "/web/img/hero-rollos.jpg", w: 2200, h: 1467, titulo: tituloHero, texto: cfg.heroSubtitulo, cta: "Ver catálogo", href: "catalogo" },
-    { k: "malla", corto: "Malla eslabonada", foto: "/web/img/malla.jpg", w: 1400, h: 933, titulo: "Malla eslabonada para cada proyecto", texto: "Galvanizada y recubierta en PVC. Consulta calibres, medidas y existencias en el catálogo.", cta: "Ver mallas", cat: "Malla Eslabonada" },
-    { k: "postes", corto: "Postes y tubería", foto: "/web/img/tubos.jpg", w: 1400, h: 933, titulo: "Postes y tubería para armar tu cerramiento", texto: "Todo lo que necesitas para cercar, con asesoría para elegir el material correcto.", cta: "Ver postes", cat: "Postes" },
-    { k: "prod", corto: "Producción propia", foto: "/web/img/produccion.jpg", w: 1600, h: 1067, titulo: "Producción propia en Bogotá", texto: "Controlamos calibre, medida y acabado desde la máquina.", cta: "Conócenos", href: "nosotros" },
-  ];
-  const verEscena = e => e.cat ? irCatalogo(e.cat) : document.getElementById(e.href)?.scrollIntoView({ behavior: "smooth" });
+  const ir = id => { setMenu(false); setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }), 30); };
+  const verFamilia = (k, t) => { setFam(k); setCats(t ? t.cats : null); setCalibre(""); setQ(""); ir("catalogo"); };
+  const preguntar = texto => { setSolicitud({ n: Date.now(), texto }); setChat(true); };
+  const agregarCerca = (texto, nombre) => { setArmados(a => [...a, { id: "cerca-" + Date.now(), texto, nombre }]); setVerCarro(true); };
+  const tituloHero = String(cfg.heroTitulo || "").replace(/\*/g, "");
 
   return (
-    <div className="fx" ref={raiz}>
+    <div className="fx">
       {cfg.banner && <div className="aviso">{cfg.banner}</div>}
       <div className="top">
         <div className="wrap">
@@ -241,11 +207,7 @@ export default function WebPublica() {
         <div className="wrap">
           <a href="#inicio" className="logo"><img src="/web/logo.png" alt={cfg.titulo} width="150" height="46" /></a>
           <nav id="menu-nav" aria-label="Principal" className={"nav" + (menu ? " open" : "")}>
-            <a href="#categorias" onClick={() => setMenu(false)}>Categorías</a>
-            <a href="#catalogo" onClick={() => setMenu(false)}>Catálogo</a>
-            <a href="#cotizador" onClick={() => setMenu(false)}>Calcula tu cerca</a>
-            <a href="#nosotros" onClick={() => setMenu(false)}>Nosotros</a>
-            <a href="#sedes" onClick={() => setMenu(false)}>Sedes</a>
+            {[["productos", "Productos"], ["armar", "Armar cerca"], ["pvc", "PVC"], ["guia", "Guía"], ["catalogo", "Disponibles"], ["sedes", "Sedes"]].map(([h, t]) => <a key={h} href={"#" + h} onClick={() => setMenu(false)}>{t}</a>)}
           </nav>
           <div className="acts">
             {waNum && <a className="btn wa sm" href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer"><Ico d={I.wa} size={18} /> WhatsApp</a>}
@@ -256,59 +218,40 @@ export default function WebPublica() {
         </div>
       </header>
 
-      <Hero escenas={escenas} onVer={verEscena} onChat={() => setChat(true)} />
+      <Portada titulo={tituloHero} texto={cfg.heroSubtitulo} onArmar={() => ir("armar")} onVer={() => ir("productos")} waHref={waNum && waLink(waNum, waTxt)} />
 
-      <section className="stats">
+      <Familias conteo={conteo} onVer={verFamilia} onArmar={() => ir("armar")} onPVC={() => ir("pvc")} onCotizar={n => preguntar(`Quiero cotizar: ${n}.`)} />
+
+      <section className="sec gray" id="pvc">
         <div className="wrap">
-          {[
-            [I.fab, "Fabricantes directos", "Producción propia en Bogotá"],
-            [I.pin, `${NUMEROS[sedes.length] || sedes.length} sede${sedes.length === 1 ? "" : "s"} en Bogotá`, sedes.map(s => s.nombre.replace(/^Sede /, "")).join(" · ")],
-            [I.box, "Inventario en vivo", "Disponibilidad actualizada"],
-            [I.chat, "Cotiza por chat", "Un asesor confirma precio y despacho"],
-          ].map(([ic, t, s], i) => (
-            <div className="it" key={i}><div className="ic"><Ico d={ic} /></div><div><b>{t}</b><span>{s}</span></div></div>
-          ))}
+          <h2 className="h2">Tu malla en PVC, en tu terreno</h2>
+          <p className="lead">La fabricamos a pedido. Sube una foto, pon la malla donde la quieres, elige el color y pide tu cotización con lo que sepas.</p>
+          <MiTerreno onAgregar={agregarCerca} onChat={preguntar} />
         </div>
       </section>
 
-      <section className="sec" id="categorias" aria-labelledby="t-cat">
+      <section className="sec oscura" id="armar">
+        <FondoMalla />
         <div className="wrap">
-          <div className="rv"><h2 className="h2" id="t-cat">Todo para tu cerramiento</h2><p className="lead">Elige una categoría y mira lo que tenemos disponible ahora mismo.</p></div>
-          <div className="cats">
-            {categorias.map((c, i) => (
-              <button key={c.n} className={"cat rv" + (c.f ? "" : " nofoto")} style={{ transitionDelay: `${i * 60}ms` }} onClick={() => c.c ? irCatalogo(c.n) : setChat(true)}>
-                {c.f ? <img src={c.f} alt={catNombre(c.n)} width="400" height="340" loading="lazy" decoding="async" /> : <span className="nf" aria-hidden="true" />}
-                <span className="go"><Ico d={I.arrow} size={18} /></span>
-                <div className="t"><h3>{catNombre(c.n)}</h3><span className="c">{c.c ? `${c.c} producto${c.c > 1 ? "s" : ""}` : "Cotiza con un asesor"}</span></div>
-              </button>
-            ))}
+          <h2 className="h2">Arma tu cerca</h2>
+          <p className="lead">Elige las medidas y el acabado. El dibujo y la lista de materiales cambian al instante.</p>
+          <Configurador onAgregar={agregarCerca} onChat={preguntar} />
+        </div>
+      </section>
+
+      <Guia />
+
+      <section className="sec" id="catalogo">
+        <div className="wrap">
+          <div><h2 className="h2">Disponibles hoy</h2><p className="lead">Agrega lo que necesitas a tu cotización y un asesor confirma precio final, existencias y despacho.</p></div>
+          <div className="filtros">
+            <div className="chips" role="group" aria-label="Familia">
+              {[["todo", "Todo"], ...FAMILIAS.map(f => [f.k, f.n])].map(([k, n]) => <button key={k} className={fam === k && !cats ? "on" : ""} aria-pressed={fam === k && !cats} onClick={() => { setFam(k); setCats(null); setCalibre(""); }}>{n}</button>)}
+              {cats && <button className="on" onClick={() => setCats(null)} aria-label="Quitar filtro de producto">{catNombre(cats[0])} ×</button>}
+            </div>
+            {calibres.length > 0 && <select className="inp" aria-label="Calibre" value={calibre} onChange={e => setCalibre(e.target.value)}><option value="">Todos los calibres</option>{calibres.map(c => <option key={c} value={c}>Cal {c}</option>)}</select>}
+            <label className="chk"><input type="checkbox" checked={soloDisp} onChange={e => setSoloDisp(e.target.checked)} /> Solo en existencia</label>
           </div>
-        </div>
-      </section>
-
-      <section className="sec gray" id="catalogo">
-        <div className="wrap">
-          <div className="rv"><h2 className="h2">Existencias al día</h2><p className="lead">Agrega lo que necesitas a tu cotización y un asesor confirma precio final, existencias y despacho.</p></div>
-          <div className="cat-layout">
-            <aside className="side">
-              <div className="grp">
-                <h4>Categoría</h4>
-                {["Todas", ...categorias.map(c => c.n)].map(n => (
-                  <button key={n} className={"opt" + (cat === n ? " on" : "")} onClick={() => { setCat(n); setCalibre(""); }}>
-                    <span style={n !== "Todas" && !categorias.find(c => c.n === n)?.c ? { color: "var(--mut)" } : null}>{catNombre(n)}</span><i>{n === "Todas" ? data.productos.length : (categorias.find(c => c.n === n)?.c || 0)}</i>
-                  </button>
-                ))}
-              </div>
-              {calibres.length > 0 && (
-                <div className="grp">
-                  <h4>Calibre</h4>
-                  <select className="inp" value={calibre} onChange={e => setCalibre(e.target.value)}>
-                    <option value="">Todos</option>{calibres.map(c => <option key={c} value={c}>Cal {c}</option>)}
-                  </select>
-                </div>
-              )}
-              <label className="chk"><input type="checkbox" checked={soloDisp} onChange={e => setSoloDisp(e.target.checked)} /> Solo en existencia</label>
-            </aside>
             <div>
               <div className="toolbar">
                 <div className="busq" role="search">
@@ -326,7 +269,7 @@ export default function WebPublica() {
                 <div style={{ background: "#fff", border: "1px solid var(--line)", borderRadius: 6, padding: 36, textAlign: "center" }}>
                   <p style={{ margin: "0 0 16px" }}>No encontramos productos con esos filtros. Cuéntanos qué necesitas y te cotizamos a la medida.</p>
                   <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
-                    {(q || calibre || soloDisp || cat !== "Todas") && <button className="btn line" onClick={() => { setQ(""); setCalibre(""); setSoloDisp(false); setCat("Todas"); }}>Quitar filtros</button>}
+                    {(q || calibre || soloDisp || fam !== "todo") && <button className="btn line" onClick={() => { setQ(""); setCalibre(""); setSoloDisp(false); setFam("todo"); setCats(null); }}>Quitar filtros</button>}
                     <button className="btn red" onClick={() => setChat(true)}>Hablar con un asesor</button>
                   </div>
                 </div>
@@ -360,70 +303,19 @@ export default function WebPublica() {
                 </div>
               )}
             </div>
-          </div>
         </div>
       </section>
 
-      <section className="sec" id="cotizador">
-        <div className="wrap">
-          <div className="rv"><h2 className="h2">Calcula los materiales de tu cerca</h2><p className="lead">Dinos cuántos metros vas a cercar y la altura. Te damos un estimado y un asesor lo confirma.</p></div>
-          <div className="calc rv">
-            <div className="f">
-              <div style={{ marginBottom: 18 }}>
-                <label htmlFor="calc-tipo">Material</label>
-                <select id="calc-tipo" className="inp" value={calc.tipo} onChange={e => setCalc({ ...calc, tipo: e.target.value })}>
-                  {["Malla eslabonada", "Malla eslabonada recubierta en PVC", "Malla galvanizada"].map(t => <option key={t}>{t}</option>)}
-                </select>
-              </div>
-              <div className="row">
-                <div><label htmlFor="calc-largo">Perímetro (m)</label><input id="calc-largo" className="inp" inputMode="decimal" value={calc.largo} onChange={e => setCalc({ ...calc, largo: e.target.value.replace(",", ".") })} placeholder="Ej: 40" /></div>
-                <div><label htmlFor="calc-alto">Altura de malla</label>
-                  <select id="calc-alto" className="inp" value={calc.alto} onChange={e => setCalc({ ...calc, alto: e.target.value })}>
-                    {["1", "1.2", "1.5", "1.8", "2", "2.5"].map(h => <option key={h} value={h}>{h} m</option>)}
-                  </select>
-                </div>
-              </div>
-              <p style={{ fontSize: 13, color: "var(--mut)", margin: 0 }}>Los postes se estiman a una separación de 2,5 m. El asesor ajusta según esquinas, puertas y terreno.</p>
-            </div>
-            <div className="r">
-              <div className="res">
-                <div><span>Área de malla</span><div className="big">{area || "0"}<small>m²</small></div></div>
-                <div><span>Postes aproximados</span><div className="big">{postes || "0"}<small>unidades</small></div></div>
-              </div>
-              <button className="btn red" onClick={pedirCalc} disabled={!L}>Cotizar estos materiales</button>
-              <div className="nota">Estimado referencial. El precio final y la disponibilidad los confirma un asesor.</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="sec gray" id="nosotros">
-        <div className="wrap about">
-          <div className="ph rv">
-            <div className="a"><img src="/web/img/produccion.jpg" alt="Línea de producción de malla eslabonada" width="1600" height="1067" loading="lazy" decoding="async" /></div>
-            <div className="b"><img src="/web/img/tubos.jpg" alt="Tubería galvanizada en inventario" width="1400" height="933" loading="lazy" decoding="async" /></div>
-          </div>
-          <div className="rv">
-            <h2 className="h2">Fabricamos en Bogotá</h2>
-            <p style={{ marginTop: 18 }}>{cfg.nosotros}</p>
-            <ul className="checks">
-              {[["Asesoría técnica", "Te ayudamos a elegir el material correcto para tu proyecto."], ["Inventario real", "Lo que ves en el catálogo es lo que hay en bodega."]].map(([t, s]) => (
-                <li key={t}><span className="ck"><Ico d={I.ok} size={15} sw={3} /></span><div><b>{t}</b><div style={{ fontSize: 15 }}>{s}</div></div></li>
-              ))}
-            </ul>
-            <a href="#sedes" className="btn dark">Ver sedes y horarios</a>
-          </div>
-        </div>
-      </section>
+      <Fabrica texto={cfg.nosotros} />
 
       <section className="sec" id="sedes">
         <div className="wrap">
-          <div className="rv"><h2 className="h2">Visítanos en Bogotá</h2><p className="lead">{sedes.length > 1 ? `${NUMEROS[sedes.length] || sedes.length} puntos` : "Un punto"} de atención con inventario y asesores.</p></div>
+          <div><h2 className="h2">Visítanos en Bogotá</h2><p className="lead">{sedes.length > 1 ? `${NUMEROS[sedes.length] || sedes.length} puntos` : "Un punto"} de atención con inventario y asesores.</p></div>
           <div className="sedes">
             {sedes.map((s, i) => {
               const tels = telefonosWa(s.telefono);
               return (
-                <div className="sede rv" key={i}>
+                <div className="sede" key={i}>
                   <iframe width="600" height="300" title={`Mapa ${s.nombre}`} src={mapaEmbed(s.direccion, cfg.ciudad)} loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen />
                   <div className="bd">
                     <h3>{s.nombre}</h3>
@@ -446,15 +338,20 @@ export default function WebPublica() {
       <footer className="ft">
         <div className="wrap">
           <div className="cols">
-            <div><img className="lg" src="/web/logo.png" alt={cfg.titulo} width="162" height="54" loading="lazy" /><p style={{ fontSize: 14, maxWidth: 320 }}>Fabricantes de malla eslabonada, malla PVC, postes, tubería y alambres en Bogotá.</p></div>
+            <div><img className="lg" src="/web/logo.png" alt={cfg.titulo} width="162" height="54" loading="lazy" /><p style={{ fontSize: 14, maxWidth: 320 }}>Fabricantes de malla eslabonada, postes, tubería y alambres en Bogotá.</p></div>
                         <div><h4>Contacto</h4>{waNum && <a href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer">WhatsApp</a>}{cfg.email && <a href={`mailto:${cfg.email}`}>{cfg.email}</a>}{cfg.instagram && <a href={cfg.instagram} target="_blank" rel="noreferrer">Instagram</a>}{cfg.facebook && <a href={cfg.facebook} target="_blank" rel="noreferrer">Facebook</a>}<a href="#" onClick={e => { e.preventDefault(); setChat(true); }}>Chat con un asesor</a></div>
             <div><h4>Sedes</h4>{sedes.map(s => <a key={s.nombre} href="#sedes">{s.nombre}<br /><span style={{ fontSize: 12, color: "#8a8789" }}>{s.direccion}</span></a>)}</div>
           </div>
-          <div className="cp"><span>© {new Date().getFullYear()} {cfg.titulo}. Todos los derechos reservados.</span><span>Bogotá, Colombia</span></div>
+          <div className="cp"><span>© {new Date().getFullYear()} {cfg.titulo}. Todos los derechos reservados.</span><span><a href="/terminos#garantia">Garantía</a><a href="/privacidad">Política de datos personales</a> · <a href="/terminos">Términos y condiciones</a></span></div>
         </div>
         <div className="band" />
       </footer>
 
+      <div className="barra">
+        <button onClick={() => ir("armar")}>Armar cerca</button>
+        {waNum && <a href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer">WhatsApp</a>}
+        <button className="r" onClick={() => setVerCarro(true)}>Cotización{nCot > 0 && ` (${nCot})`}</button>
+      </div>
       {waNum && <a className="wa-f" href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer" aria-label="Escribir por WhatsApp"><Ico d={I.wa} size={28} /></a>}
 
       {prod && (
@@ -486,7 +383,13 @@ export default function WebPublica() {
               <h3>Tu cotización</h3>
               <button onClick={() => setVerCarro(false)} style={{ background: "none", border: 0, fontSize: 30, color: "var(--ink)" }} aria-label="Cerrar">×</button>
             </div>
-            {lineas.length === 0 && <p style={{ color: "var(--mut)" }}>Aún no agregas productos. Explora el catálogo y pulsa «Agregar a cotización».</p>}
+            {nCot === 0 && <p style={{ color: "var(--mut)" }}>Aún no agregas nada. Arma tu cerca o elige un producto disponible.</p>}
+            {armados.map(a => (
+              <div key={a.id} className="ln-c">
+                <pre>{a.texto}</pre>
+                <button className="cu-link" onClick={() => setArmados(x => x.filter(y => y.id !== a.id))}>Quitar</button>
+              </div>
+            ))}
             {lineas.map(({ p, n }) => (
               <div key={p.id} className="ln-c">
                 <div className="nm">{p.nombre}</div>
@@ -499,7 +402,7 @@ export default function WebPublica() {
                 </div>
               </div>
             ))}
-            {lineas.length > 0 && (
+            {nCot > 0 && (
               <div style={{ marginTop: 18 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "Archivo,sans-serif", fontWeight: 800, fontSize: 22, color: "var(--ink)" }}><span>Estimado</span><span>{total ? money(total) : "Por cotizar"}</span></div>
                 <p style={{ fontSize: 12, color: "var(--mut)", margin: "6px 0 18px" }}>Valor referencial con IVA incluido{sinPrecio ? ", sin los ítems por cotizar" : ""}. Un asesor confirma precio final, existencias y despacho.</p>

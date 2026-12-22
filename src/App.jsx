@@ -72,6 +72,7 @@ const EMPRESA = {
   ciudad:"Bogotá",
   nota:"Transcurridos treinta (30) días calendario desde la fecha de compra, no nos hacemos responsables por la conservación, custodia o devolución del mismo.",
 };
+const VERSION_POLITICA = "2026-12-22"; // igual que en src/web/datosLegales.jsx
 const IVA_DEFAULT = 19;      // % (los precios ya lo incluyen)
 const RETE_DEFAULT = 2.5;    // %
 const RETEICA_DEFAULT = 0.7; // % (7 por mil)
@@ -915,6 +916,10 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
     if("precioMin" in changes) clean.precioMin = changes.precioMin===""||changes.precioMin==null ? "" : Number(changes.precioMin);
     await withSave(()=>updateDoc(doc(db,"inventario",id),clean));
   };
+  const publicarTodos=async lista=>{
+    if(!isG||!window.confirm(`Se publicarán ${lista.length} producto(s) del inventario en la web pública, con su precio web si lo tienen. ¿Continuar?`)) return;
+    await withSave(()=>Promise.all(lista.map(p=>updateDoc(doc(db,"inventario",p.id),{publicarWeb:true}))));
+  };
   const deleteProducto=async id=>{ await withSave(()=>deleteDoc(doc(db,"inventario",id))); };
   // Transacción (no lectura de estado local) para que dos movimientos simultáneos
   // del mismo producto no se pisen entre sí (ej. dos sedes despachando a la vez).
@@ -1029,7 +1034,7 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
         id,tipo:d.tipo,numero,origen:d.origen||null,ordenRef:d.ordenRef||null,cotizacionRef:d.cotizacionRef||null,atendioNombre:d.atendioNombre||user.name,
         cliente:d.cliente||{},sede:d.sede||user.sede,items:d.items||[],
         subtotal:d.subtotal||0,iva:d.iva||{aplica:false,porc:0,valor:0},retefuente:d.retefuente||{aplica:false,porc:0,valor:0},reteica:d.reteica||{aplica:false,porc:0,valor:0},
-        total:d.total||0,abono:d.abono||0,saldo:d.saldo||0,formaPago:d.formaPago||"",pagos:d.pagos||[],
+        total:d.total||0,abono:d.abono||0,saldo:d.saldo||0,formaPago:d.formaPago||"",pagos:d.pagos||[],autorizaDatos:d.autorizaDatos||null,
         creadoPor:user.username,creadoPorNombre:user.name,timestamp:Date.now(),
       });
       // Marca la cotización como convertida (evita convertirla dos veces)
@@ -1046,7 +1051,7 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
       await updateDoc(doc(db,"remisiones",id),{
         cliente:d.cliente||{},sede:d.sede||user.sede,items:d.items||[],
         subtotal:d.subtotal||0,iva:d.iva||{aplica:false,porc:0,valor:0},retefuente:d.retefuente||{aplica:false,porc:0,valor:0},reteica:d.reteica||{aplica:false,porc:0,valor:0},
-        total:d.total||0,editadoPor:user.username,editadoPorNombre:user.name,editadoTs:Date.now(),
+        total:d.total||0,autorizaDatos:d.autorizaDatos||null,editadoPor:user.username,editadoPorNombre:user.name,editadoTs:Date.now(),
       });
     });
     return {id};
@@ -1175,7 +1180,7 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
           onSetEntrega={canDeliver?setEntrega:null}
           onEdit={o=>canProd&&setModal({t:"edit",order:o})}/>}
         {tab==="movimientos"&&<MovimientosTab movimientos={movimientos} user={user} isG={isG} canMov={canMov} onNew={()=>setModal({t:"newMov"})} onRecibir={m=>setModal({t:"recibirMov",mov:m})} onEditar={m=>setModal({t:"editarMov",mov:m})} onEliminar={isG?(m=>{if(window.confirm(`¿Eliminar el movimiento ${m.numero}?`))eliminarMovimiento(m.id);}):null} onResolver={resolverAlerta}/>}
-        {tab==="inventario"&&<InventarioTab inventario={inventario} orders={orders} remisiones={remisiones} lowStock={lowStock} user={user} isG={isG} canStock={!isViewer}          onNuevo={()=>isG&&setModal({t:"invNuevo"})}
+        {tab==="inventario"&&<InventarioTab inventario={inventario} orders={orders} remisiones={remisiones} lowStock={lowStock} user={user} isG={isG} canStock={!isViewer}          onNuevo={()=>isG&&setModal({t:"invNuevo"})} onPublicar={publicarTodos}
           onEditar={p=>isG&&setModal({t:"invEditar",prod:p})}
           onEliminar={isG?(p=>{if(window.confirm(`¿Eliminar "${p.nombre}" del inventario?`))deleteProducto(p.id);}):null}
           onEntrada={p=>!isViewer&&setModal({t:"invMov",prod:p,tipo:"entrada"})}
@@ -2825,7 +2830,7 @@ const ORIGEN_INFO = {
   importado: { label:"Importado", bg:"#f5f3ff", col:"#7c3aed" },
 };
 
-function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,canStock,onNuevo,onEditar,onEliminar,onEntrada,onSalida,onKardex}){
+function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,canStock,onNuevo,onPublicar,onEditar,onEliminar,onEntrada,onSalida,onKardex}){
   const [q,setQ]=useState("");
   const [cat,setCat]=useState("Todas");
   const [estado,setEstado]=useState("todos"); // todos | bajo | agotado
@@ -2879,6 +2884,7 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
       <div style={{display:"flex",gap:8,marginBottom:12,flexWrap:"wrap",alignItems:"center"}}>
         <input style={{...inp,flex:1,minWidth:200}} placeholder="Buscar por nombre, calibre o medida..." value={q} onChange={e=>setQ(e.target.value)}/>
         {isG&&<button onClick={onNuevo} style={btnR}>+ Producto importado</button>}
+        {isG&&onPublicar&&inventario.some(p=>!p.publicarWeb)&&<button onClick={()=>onPublicar(inventario.filter(p=>!p.publicarWeb))} style={{...btnS,fontWeight:700}}>🌐 Publicar todos en la web</button>}
       </div>
       <div style={{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap"}}>
         {cats.map(c=>(
@@ -3216,7 +3222,7 @@ function buildDocHtml(doc){
   </table>
   <table class="items"><thead><tr><th>Cantidad</th><th>Descripción del producto</th><th class="r">Valor unit.</th><th class="r">Valor total</th></tr></thead><tbody>${rows}</tbody></table>
   <table class="tot"><tbody>${totLines}</tbody></table>
-  <div class="nota"><b>NOTA:</b> ${esc(EMPRESA.nota)}</div>
+  <div class="nota"><b>NOTA:</b> ${esc(EMPRESA.nota)} Tratamiento de datos personales según la política publicada en telefoxsas.com/privacidad.</div>
   ${footer}
 </body></html>`;
 }
@@ -3568,6 +3574,14 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,editar=null,user,inventario,o
       formaPago:esRem&&abonoVal>0?formaPago:"",
       pagos:esRem&&abonoVal>0?[{ts:Date.now(),valor:abonoVal,forma:formaPago,usuario:user.name,inicial:true}]:[],
     };
+    // Autorización de datos personales (Ley 1581): se pide una vez por cliente y queda en el documento
+    const nombreCli=cli.nombre.trim().toLowerCase();
+    let autoriza=editar?.autorizaDatos||remisiones.find(d=>d.autorizaDatos&&String(d.cliente?.nombre||"").trim().toLowerCase()===nombreCli)?.autorizaDatos;
+    if(!autoriza){
+      if(!window.confirm("Lea al cliente:\n\n«Sus datos (nombre, documento, celular, correo y dirección) los usamos para esta venta o cotización, la factura, la entrega y la garantía. Puede consultarlos, corregirlos o pedir que los borremos. La política está en telefoxsas.com/privacidad. ¿Autoriza?»\n\nAceptar = el cliente autoriza. Cancelar = no autoriza.")){setErr("Sin la autorización del cliente no se pueden guardar sus datos.");return;}
+      autoriza={ts:Date.now(),por:user.name,version:VERSION_POLITICA,medio:"tienda"};
+    }
+    data.autorizaDatos=autoriza;
     setLoading(true);
     if(editar){
       await onUpdate(editar.id,data);
