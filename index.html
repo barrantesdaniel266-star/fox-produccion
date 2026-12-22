@@ -2,20 +2,43 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/src/assets/logo.png" />
+    <link rel="icon" type="image/png" href="/web/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#E8262A" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="description" content="Mallas y Alambres Fox: fabricantes de malla eslabonada, malla PVC, postes, tubería y alambres en Bogotá." />
+    <title>%SEO_TITULO%</title>
+    <meta name="description" content="%SEO_DESC%" />
+    <link rel="canonical" href="%SITIO%/" />
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_CO" />
     <meta property="og:site_name" content="Mallas y Alambres Fox" />
-    <meta property="og:title" content="Mallas y Alambres Fox" />
-    <meta property="og:description" content="Fabricantes de malla eslabonada, malla PVC, postes, tubería y alambres en Bogotá." />
-    <title>Mallas y Alambres Fox | Gestión de Producción</title>
-    <style>* { margin:0; padding:0; box-sizing:border-box; } body { font-family: system-ui,-apple-system,sans-serif; } #root { min-height: 100vh; }</style>
+    <meta property="og:title" content="%SEO_TITULO%" />
+    <meta property="og:description" content="%SEO_DESC%" />
+    <meta property="og:url" content="%SITIO%/" />
+    <meta property="og:image" content="%SITIO%/web/img/hero-rollos.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json" id="fx-ld">%SEO_LD%</script>
+    <style>* { margin:0; padding:0; box-sizing:border-box; } body { font-family: system-ui,-apple-system,sans-serif; } #root { min-height: 100vh; }
+      #seo { max-width:760px; margin:0 auto; padding:32px 20px; line-height:1.5; color:#231f20; } #seo h2, #seo h3, #seo p { margin-top:14px; } #seo ul { padding-left:20px; } #seo a { margin-right:14px; }</style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><!--SEO_HTML--></div>
+    <script>
+      // El sistema interno comparte este HTML: ahí se quita el contenido público y se pide no indexar.
+      // En la web, cada página declara su propia dirección oficial (/web equivale a la raíz).
+      (function () {
+        var p = location.pathname, c = document.querySelector('link[rel="canonical"]'), m = document.getElementById("seo");
+        if (/^sistema\./i.test(location.hostname) || /^\/sistema(\/|$)/.test(p)) {
+          if (m) m.remove();
+          c.remove(); document.getElementById("fx-ld").remove();
+          document.title = "Mallas y Alambres Fox | Sistema";
+          var r = document.createElement("meta"); r.name = "robots"; r.content = "noindex, nofollow"; document.head.appendChild(r);
+          return;
+        }
+        var ruta = p.replace(/^\/web(?=\/|$)/, "").replace(/\/+$/, "");
+        if (ruta) { c.href += ruta.slice(1); if (m) m.remove(); }
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

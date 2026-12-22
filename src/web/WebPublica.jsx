@@ -3,6 +3,7 @@ import ChatCliente from "./ChatCliente.jsx";
 import { CuentaPanel, useClienteWeb, guardarCotizacionCuenta, prellenarChat } from "./Cuenta.jsx";
 import { Portada, Familias, Guia, Fabrica } from "./Secciones.jsx";
 import Configurador from "./Configurador.jsx";
+import { SEO_TITULO, PREGUNTAS } from "./seo.js";
 import MiTerreno from "./MiTerreno.jsx";
 import FondoMalla from "./FondoMalla.jsx";
 import { FAMILIAS, familiaDe } from "./familias.js";
@@ -101,40 +102,8 @@ export default function WebPublica() {
   const waNum = (cfg.whatsapp || "").replace(/\D/g, "") || telefonosWa(sedes[0]?.telefono)[0] || "";
   const waTxt = "Hola, quiero cotizar con Mallas y Alambres Fox.";
 
-  // SEO: título, descripción, Open Graph, canonical y datos estructurados (solo con datos que ya están en la config)
-  useEffect(() => {
-    const titulo = `${cfg.titulo} | Fabricantes de malla eslabonada, malla PVC, postes y alambres en Bogotá`;
-    const desc = "Fabricamos y distribuimos malla eslabonada, malla PVC, postes, tubería y alambres en Bogotá. Inventario en tiempo real y cotización inmediata.";
-    document.title = titulo;
-    const meta = (attr, clave, valor) => {
-      let m = document.head.querySelector(`meta[${attr}="${clave}"]`);
-      if (!m) { m = document.createElement("meta"); m.setAttribute(attr, clave); document.head.appendChild(m); }
-      m.setAttribute("content", valor);
-    };
-    const url = location.origin + "/";
-    meta("name", "description", desc);
-    meta("property", "og:type", "website"); meta("property", "og:locale", "es_CO"); meta("property", "og:site_name", cfg.titulo);
-    meta("property", "og:title", titulo); meta("property", "og:description", desc); meta("property", "og:url", url);
-    meta("property", "og:image", location.origin + "/web/logo.png");
-    meta("name", "twitter:card", "summary");
-    let can = document.head.querySelector('link[rel="canonical"]');
-    if (!can) { can = document.createElement("link"); can.rel = "canonical"; document.head.appendChild(can); }
-    can.href = url;
-    const ic = document.querySelector('link[rel="icon"]');
-    if (ic) ic.href = "/web/favicon.png";
-    const tel = s => (telefonosWa(s.telefono)[0] || "").replace(/^57/, "+57");
-    const redes = [cfg.instagram, cfg.facebook].filter(Boolean);
-    let ld = document.getElementById("fx-ld");
-    if (!ld) { ld = document.createElement("script"); ld.id = "fx-ld"; ld.type = "application/ld+json"; document.head.appendChild(ld); }
-    ld.textContent = JSON.stringify({
-      "@context": "https://schema.org", "@type": "HardwareStore", "@id": url + "#negocio", name: cfg.titulo, description: desc,
-      image: location.origin + "/web/logo.png", logo: location.origin + "/web/logo.png", url,
-      ...(cfg.email ? { email: cfg.email } : {}), ...(tel(sedes[0]) ? { telephone: tel(sedes[0]) } : {}),
-      ...(redes.length ? { sameAs: redes } : {}), areaServed: { "@type": "City", name: "Bogotá" },
-      address: { "@type": "PostalAddress", streetAddress: sedes[0].direccion, addressLocality: "Bogotá", addressCountry: "CO" },
-      department: sedes.map(s => ({ "@type": "HardwareStore", name: `${cfg.titulo} - ${s.nombre}`, ...(tel(s) ? { telephone: tel(s) } : {}), address: { "@type": "PostalAddress", streetAddress: s.direccion, addressLocality: "Bogotá", addressCountry: "CO" } })),
-    });
-  }, [cfg.titulo, cfg.email, cfg.instagram, cfg.facebook, JSON.stringify(sedes)]);
+  // El título, la descripción y los datos estructurados ya vienen en index.html (ver seo.js).
+  useEffect(() => { document.title = SEO_TITULO; }, []);
 
   const conteo = useMemo(() => data.productos.reduce((m, p) => ({ ...m, [p.categoria]: (m[p.categoria] || 0) + 1 }), {}), [data.productos]);
   const enFamilia = p => (fam === "todo" || familiaDe(p.categoria) === fam) && (!cats || cats.includes(p.categoria));
@@ -193,16 +162,6 @@ export default function WebPublica() {
   return (
     <div className="fx">
       {cfg.banner && <div className="aviso">{cfg.banner}</div>}
-      <div className="top">
-        <div className="wrap">
-          <span>Fabricantes en Bogotá · <b>{sedes.map(s => s.nombre.replace(/^Sede /, "")).join(" y ")}</b></span>
-          <span>
-            {waNum && <a href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer">WhatsApp <b>+57 {waNum.replace(/^57/, "").replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3")}</b></a>}
-            {cfg.horario && <> · {cfg.horario}</>}
-          </span>
-        </div>
-      </div>
-
       <header className="hd">
         <div className="wrap">
           <a href="#inicio" className="logo"><img src="/web/logo.png" alt={cfg.titulo} width="150" height="46" /></a>
@@ -307,6 +266,13 @@ export default function WebPublica() {
       </section>
 
       <Fabrica texto={cfg.nosotros} />
+
+      <section className="sec" id="preguntas">
+        <div className="wrap faq">
+          <h2 className="h2">Preguntas frecuentes</h2>
+          {PREGUNTAS.map(([p, r]) => <details key={p}><summary><h3>{p}</h3></summary><p>{r}</p></details>)}
+        </div>
+      </section>
 
       <section className="sec" id="sedes">
         <div className="wrap">

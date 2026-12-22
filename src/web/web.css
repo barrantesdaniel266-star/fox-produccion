@@ -343,3 +343,10 @@ html{scroll-behavior:smooth;scroll-padding-top:92px}
 .fx .subir input{position:absolute;inset:0;opacity:0;cursor:pointer}
 @media(max-width:1000px){.fx .terreno{grid-template-columns:minmax(0,1fr)}}
 .fx .nav a{white-space:nowrap}
+
+.fx .faq{max-width:820px}
+.fx .faq details{border-bottom:1px solid var(--line);padding:16px 0}
+.fx .faq summary{cursor:pointer}
+.fx .faq h3{display:inline;font-size:18px}
+.fx .faq p{margin:10px 0 0}
+.fx .hero h1{font-size:clamp(32px,3.7vw,50px);font-stretch:110%}

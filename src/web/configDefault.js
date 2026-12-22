@@ -5,7 +5,7 @@ export const CONFIG_DEFAULT = {
   titulo: "Mallas y Alambres Fox",
   colorAcento: "#E13E30",
   banner: "",
-  heroTitulo: "Somos *fabricantes* de mallas y cerramientos perimetrales",
+  heroTitulo: "Fábrica de *mallas* eslabonadas y cerramientos en Bogotá",
   heroSubtitulo: "Malla eslabonada, malla PVC, postes, tubería y alambres con producción propia en Bogotá. Consulta existencias en el catálogo y cotiza por chat o WhatsApp.",
   imagenHero: "",
   nosotros: "Somos fabricantes de malla eslabonada, malla PVC, postes y alambres, con producción propia y despacho en Bogotá. Te asesoramos para elegir el material correcto para tu proyecto, desde un lote hasta una obra industrial.",
