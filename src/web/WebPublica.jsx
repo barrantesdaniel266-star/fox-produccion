@@ -9,7 +9,7 @@ import { buscarEn, trozos } from "../buscador.js";
 import { unir, filtrar, ficha, fotoDe, tipoDe } from "./catalogo.js";
 import { ES_NAVIDAD, Luces } from "./Navidad.jsx";
 import { CONFIG_DEFAULT } from "./configDefault.js";
-import { money, telefonosWa, waLink, mapaEmbed, mapaRuta, catNombre, DISP } from "./webUtils.js";
+import { telefonosWa, waLink, mapaEmbed, mapaRuta, catNombre, DISP } from "./webUtils.js";
 import "./web.css";
 
 // Campos que busca el motor en cada producto (el nombre pesa más que la categoría o las medidas)
@@ -47,7 +47,7 @@ export default function WebPublica() {
   const [data, setData] = useState({ productos: [], config: {} });
   const [cargando, setCargando] = useState(true);
   const [errCat, setErrCat] = useState("");
-  const [sel, setSel] = useState({ f: "mallas", t: "eslabonada" });
+  const [sel, setSel] = useState({ t: "eslabonada" });
   const [prod, setProd] = useState(null);
   const [carrito, setCarrito] = useState(() => guardado().carrito || {});
   const [armados, setArmados] = useState(() => guardado().armados || []);   // cercas armadas en el configurador
@@ -107,19 +107,17 @@ export default function WebPublica() {
 
   const lineas = catalogo.filter(p => carrito[p.id] > 0).map(p => ({ p, n: carrito[p.id] }));
   const nCot = lineas.length + armados.length;
-  const total = lineas.reduce((s, { p, n }) => s + (p.precio ? p.precio * n : 0), 0);
-  const sinPrecio = lineas.some(({ p }) => !p.precio) || armados.length > 0;
   const cambiar = (id, d) => setCarrito(c => {
     const n = Math.max(0, Math.floor((c[id] || 0) + d));
     const x = { ...c }; if (n) x[id] = n; else delete x[id]; return x;
   });
   const textoCot = () => {
-    const l = lineas.map(({ p, n }) => `• ${n} ${p.unidad}: ${p.nombre}${p.precio ? ` (${money(p.precio)}/${p.unidad})` : " (a cotizar)"}`).join("\n");
-    return `Solicito cotización:\n${[...armados.map(a => "• " + a.texto), l].filter(Boolean).join("\n")}\n${total ? `Estimado referencial: ${money(total)}${sinPrecio ? " + ítems a cotizar" : ""}` : "Precios por confirmar"}`;
+    const l = lineas.map(({ p, n }) => `• ${n} ${p.unidad}: ${p.nombre}`).join("\n");
+    return `Solicito cotización:\n${[...armados.map(a => "• " + a.texto), l].filter(Boolean).join("\n")}`;
   };
   const pedirChat = () => {
     // Con cuenta, además del chat se guarda el registro en «Mis cotizaciones» (sin cuenta todo sigue igual)
-    guardarCotizacionCuenta(cuenta.user, cuenta.perfil, textoCot(), lineas.map(({ p, n }) => ({ id: p.id, nombre: p.nombre, cant: n, unidad: p.unidad || "", precio: p.precio || 0 })).concat(armados.map(a => ({ id: a.id, nombre: a.nombre, cant: 1, unidad: "cerca", precio: 0 }))));
+    guardarCotizacionCuenta(cuenta.user, cuenta.perfil, textoCot(), lineas.map(({ p, n }) => ({ id: p.id, nombre: p.nombre, cant: n, unidad: p.unidad || "", precio: 0 })).concat(armados.map(a => ({ id: a.id, nombre: a.nombre, cant: 1, unidad: "cerca", precio: 0 }))));
     setSolicitud({ n: Date.now(), texto: textoCot() }); setVerCarro(false); setChat(true);
   };
 
@@ -135,7 +133,7 @@ export default function WebPublica() {
   }, [prod, verCarro]);
 
   const ir = id => { setMenu(false); setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }), 30); };
-  const calcularCerca = () => { setSel({ f: "mallas", t: "eslabonada", calc: true }); ir("productos"); };
+  const calcularCerca = () => { setSel({ t: "eslabonada", calc: true }); ir("productos"); };
   const preguntar = texto => { setSolicitud({ n: Date.now(), texto }); setChat(true); };
   const agregarCerca = (texto, nombre) => { setArmados(a => [...a, { id: "cerca-" + Date.now(), texto, nombre }]); setVerCarro(true); };
   // Una referencia = una fila: nombre, medidas, existencia y agregar. La foto solo aparece al buscar.
@@ -147,7 +145,7 @@ export default function WebPublica() {
         <span className="mini">{p.imagen ? <img src={p.imagen} alt="" width="72" height="54" loading="lazy" decoding="async" /> : null}</span>
         <button className="nm" onClick={() => setProd(p)}>{p.nombre}<small>Ver ficha</small></button>
         <span className="specs">{spec.map(([k, v]) => <span key={k}><small>{k}</small>{v}</span>)}</span>
-        <span className={"disp " + d.cls}>{d.t}{p.precio ? <b>{money(p.precio)} / {p.unidad}</b> : null}</span>
+        <span className={"disp " + d.cls}>{d.t}</span>
         <button className="btn dark sm" onClick={() => cambiar(p.id, 1)} aria-label={`Agregar ${p.nombre} a la cotización`}>{carrito[p.id] ? `En cotización (${carrito[p.id]})` : "Agregar"}</button>
       </li>
     );
@@ -243,7 +241,7 @@ export default function WebPublica() {
               <div className="pm-cat">{catNombre(prod.categoria)}</div>
               <h3>{prod.nombre}</h3>
               <table><tbody>
-                {[...ficha(prod), ["Medida", prod.medida], ["Se vende por", { kg: "kilo", metros: "metro", unidades: "unidad" }[prod.unidad] || prod.unidad], ["Disponibilidad", (DISP[prod.disponibilidad] || DISP.bajo_pedido).t], ["Precio", prod.precio ? `${money(prod.precio)} / ${prod.unidad} (IVA incl.)` : "Por cotización"]]
+                {[...ficha(prod), ["Medida", prod.medida], ["Se vende por", { kg: "kilo", metros: "metro", unidades: "unidad" }[prod.unidad] || prod.unidad], ["Disponibilidad", (DISP[prod.disponibilidad] || DISP.bajo_pedido).t]]
                   .filter(r => r[1]).map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
               </tbody></table>
               {tipoDe(prod)?.datos.length > 0 && <p className="ficha-mas">{tipoDe(prod).n}: {tipoDe(prod).datos.map(d => d.join(" ")).join(". ")}. <a href="/terminos#garantia">Ver garantía</a></p>}
@@ -279,14 +277,12 @@ export default function WebPublica() {
                     <input aria-label={`Cantidad de ${p.nombre}`} value={n} inputMode="numeric" onChange={e => setCarrito(c => ({ ...c, [p.id]: Math.max(0, parseInt(e.target.value) || 0) }))} />
                     <button aria-label="Agregar uno" onClick={() => cambiar(p.id, 1)}>+</button></div>
                   <span style={{ color: "var(--mut)", fontSize: 13 }}>{p.unidad}</span>
-                  <span style={{ marginLeft: "auto", fontWeight: 700, color: "var(--ink)" }}>{p.precio ? money(p.precio * n) : "A cotizar"}</span>
                 </div>
               </div>
             ))}
             {nCot > 0 && (
               <div style={{ marginTop: 18 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "Archivo,sans-serif", fontWeight: 800, fontSize: 22, color: "var(--ink)" }}><span>Estimado</span><span>{total ? money(total) : "Por cotizar"}</span></div>
-                <p style={{ fontSize: 12, color: "var(--mut)", margin: "6px 0 18px" }}>Valor referencial con IVA incluido{sinPrecio ? ", sin los ítems por cotizar" : ""}. Un asesor confirma precio final, existencias y despacho.</p>
+                <p style={{ fontSize: 13, color: "var(--mut)", margin: "0 0 14px" }}>Un asesor confirma precio, existencias y despacho.</p>
                 <div style={{ display: "grid", gap: 10 }}>
                   <button className="btn red" onClick={pedirChat}>Enviar a un asesor (chat)</button>
                   {waNum && <a className="btn wa" href={waLink(waNum, textoCot())} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>}

@@ -2,10 +2,9 @@
 import React from "react";
 import { ficha } from "./web/catalogo.js";
 import { COLORES_PVC, colorDe, slugColor } from "./colores.js";
+import { CATEGORIAS } from "./categorias.js";
 
-const F = n => `/web/img/cat/${n}.jpg`;
-// Solo categorías con foto real; las demás se muestran con su nombre.
-const FOTO = { "Malla Eslabonada": F("p-eslabonada"), "Malla PVC": F("p-pvc"), "Malla": F("p-gallinero"), "Postes": F("p-poste-tubos"), "Tubos": F("p-tubos"), "Alambre de Púas": F("p-puas"), "Cable": F("c-cables") };
+const FOTO = Object.fromEntries(CATEGORIAS.filter(c => c.foto).map(c => [c.k, c.foto]));
 const CLAVES = ["Color", "Calibre", "Hueco", "Altura", "Diámetro", "Largo"];
 
 export function datosInv(p) {

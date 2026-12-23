@@ -1,6 +1,6 @@
 // Fuente única del SEO: se usa en la web (React) y en vite.config.js para escribir el HTML estático
 // que leen Google y los buscadores con IA antes de ejecutar JavaScript.
-import { FAMILIAS } from "./familias.js";
+import { CATEGORIAS } from "../categorias.js";
 import { BASE } from "./catalogoBase.js";
 import { CONFIG_DEFAULT } from "./configDefault.js";
 
@@ -25,7 +25,7 @@ export const negocio = () => ({
   address: { "@type": "PostalAddress", streetAddress: "Calle 12 # 15-87", addressLocality: "Bogotá", addressCountry: "CO" },
   department: [["Sede Centro", "Calle 12 # 15-87", "+573214240407"], ["Sede Santa Lucía", "Cra 22 # 44 Sur - 62", "+573107541094"]].map(([n, d, t]) => (
     { "@type": "HardwareStore", name: `${CONFIG_DEFAULT.titulo} - ${n}`, telephone: t, image: SITIO + "/web/img/hero-rollos.jpg", address: { "@type": "PostalAddress", streetAddress: d, addressLocality: "Bogotá", addressCountry: "CO" } })),
-  hasOfferCatalog: { "@type": "OfferCatalog", name: "Productos", itemListElement: FAMILIAS.flatMap(f => f.tipos.map(t => ({ "@type": "Offer", itemOffered: { "@type": "Product", name: t.n, category: f.n, ...(t.foto ? { image: SITIO + t.foto } : {}) } }))) },
+  hasOfferCatalog: { "@type": "OfferCatalog", name: "Productos", itemListElement: CATEGORIAS.filter(t => t.k !== "Otro").map(t => ({ "@type": "Offer", itemOffered: { "@type": "Product", name: t.n, ...(t.foto ? { image: SITIO + t.foto } : {}) } })) },
 });
 
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -34,7 +34,7 @@ export const htmlEstatico = () => `<main id="seo">
 <h1>${esc(CONFIG_DEFAULT.heroTitulo.replace(/\*/g, ""))}</h1>
 <p>${esc(CONFIG_DEFAULT.heroSubtitulo)}</p>
 <h2>Productos</h2>
-${FAMILIAS.map(f => `<h3>${esc(f.n)}</h3><p>${esc(f.intro)}</p><ul>${f.tipos.map(t => `<li><b>${esc(t.n)}</b>: ${esc(t.datos.map(d => d.join(" ")).join(". "))}</li>`).join("")}</ul>`).join("\n")}
+<ul>${CATEGORIAS.filter(t => t.k !== "Otro").map(t => `<li><b>${esc(t.n)}</b>: ${esc(t.datos.map(d => d.join(" ")).join(". "))}</li>`).join("")}</ul>
 <h2>Referencias</h2>
 <ul>${BASE.map(p => `<li>${esc(p.nombre)}</li>`).join("")}</ul>
 <h2>Preguntas frecuentes</h2>
@@ -52,7 +52,7 @@ export const llms = () => `# ${CONFIG_DEFAULT.titulo}
 Sitio: ${SITIO}
 
 ## Productos
-${FAMILIAS.flatMap(f => f.tipos.map(t => `- ${t.n} (${f.n}): ${t.datos.map(d => d.join(" ")).join(". ")}`)).join("\n")}
+${CATEGORIAS.filter(t => t.k !== "Otro").map(t => `- ${t.n}: ${t.datos.map(d => d.join(" ")).join(". ")}`).join("\n")}
 
 ## Referencias
 ${BASE.map(p => `- ${p.nombre}`).join("\n")}

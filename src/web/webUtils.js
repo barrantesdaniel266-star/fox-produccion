@@ -14,8 +14,7 @@ export const mapaEmbed = (dir, ciudad = "Bogotá, Colombia") =>
 export const mapaRuta = (dir, ciudad = "Bogotá, Colombia") =>
   `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${dir}, ${ciudad}`)}`;
 
-// Nombre visible de una categoría del inventario (la clave guardada no cambia; igual que en el sistema)
-export const catNombre = c => ({ "Malla PVC": "Malla eslabonada recubierta en PVC" }[c] || c);
+export { catNombre } from "../categorias.js";
 
 export const DISP = {
   disponible:  { t: "Disponible",     cls: "ok" },

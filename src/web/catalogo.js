@@ -1,6 +1,7 @@
 // Catálogo de la web: las referencias publicadas del inventario.
 import { colorDe } from "../colores.js";
-import { FAMILIAS, MM } from "./familias.js";
+import { MM } from "./familias.js";
+import { categoria } from "../categorias.js";
 
 const clave = n => String(n || "").replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim().toUpperCase();
 const num = s => String(s).replace(",", ".");
@@ -19,7 +20,7 @@ export function ficha(p) {
     ["Hueco", huecoTxt], ["Altura", alto && `${num(alto).replace(".", ",")} m`], ["Diámetro", diam], ["Largo", largo && `${largo} m`], ["Color", color && color.toLowerCase()]].filter(r => r[1]);
 }
 
-export const tipoDe = p => FAMILIAS.flatMap(f => f.tipos).find(t => t.cats.includes(p.categoria) && (!t.re || t.re.test(p.nombre)) && (!t.no || !t.no.test(p.nombre)));
+export const tipoDe = p => categoria(p.categoria);
 export const fotoDe = p => p.imagen || tipoDe(p)?.foto || "";
 
 // La web muestra únicamente lo publicado desde el inventario del sistema.

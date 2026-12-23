@@ -480,3 +480,8 @@ html{scroll-behavior:smooth;scroll-padding-top:92px}
 .fx .gal-col button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1.5px solid var(--line);border-radius:4px;background:#fff;color:var(--ink);font-weight:600;font-size:14px}
 .fx .gal-col button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 .fx .gal-col i{width:18px;height:18px;border-radius:50%;border:1px solid #9aa0a6}
+@media(min-width:861px){.fx .cats{grid-template-columns:repeat(6,minmax(0,1fr))}.fx .cat{aspect-ratio:1}}
+.fx .cat h3{font-size:15px;overflow-wrap:break-word}
+.fx .detalle{margin-top:18px}
+.fx .ex-cab{margin-bottom:24px}
+.fx .cat.marca{background:url(/web/textura.png) center/140px,var(--ink)}

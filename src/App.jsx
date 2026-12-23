@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { COLORES_PVC, colorDe } from "./colores.js";
+import { CATEGORIAS, catNombre } from "./categorias.js";
 import InventarioFiltros, { pasaFiltros } from "./InventarioFiltros.jsx";
 import { db, auth, googleProvider, microsoftProvider, mensajeError } from "./firebase.js";
 import ErrorBoundary from "./ErrorBoundary.jsx";
@@ -2816,7 +2817,7 @@ function DetailModal({order,isG,onClose,onQuickEdit,onSetEntrega}){
 
 // ═══ INVENTARIO ════════════════════════════════════════════
 const UNIDADES = ["rollos","m²","unidades","kg","metros","cajas"];
-const INV_CATEGORIAS = ["Malla Eslabonada","Malla PVC","Malla Ondulada","Malla","Postes","Alambre","Alambre de Púas","Gaviones","Concertina","Cable","Tubos","Accesorios","Otro"];
+const INV_CATEGORIAS = CATEGORIAS.map(c=>c.k);   // lista única en categorias.js
 const CAT_UNIDAD = {"Cable":"metros","Accesorios":"unidades","Otro":"unidades",...Object.fromEntries(CATALOGO.map(p=>[p.inv,p.unidad]))};
 // Nombre visible de la categoría (la clave guardada en los productos no cambia)
 const CAT_NOMBRE = {"Malla PVC":"Malla eslabonada recubierta en PVC"};
@@ -2892,7 +2893,7 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
         {isG&&<button onClick={onNuevo} style={btnR}>+ Producto importado</button>}
         {isG&&onPublicar&&inventario.some(p=>!p.publicarWeb)&&<button onClick={()=>onPublicar(inventario.filter(p=>!p.publicarWeb))} style={{...btnS,fontWeight:700}}>🌐 Publicar todos en la web</button>}
       </div>
-      <InventarioFiltros items={all} cats={cats} cat={cat} setCat={setCat} fil={fil2} setFil={setFil2} nombre={catLabel}/>
+      <InventarioFiltros items={all} cats={cats} cat={cat} setCat={setCat} fil={fil2} setFil={setFil2} nombre={catNombre}/>
 
       {fil.length===0?(
         <div style={{background:"#fff",borderRadius:14,border:"1px solid #e2e8f0",textAlign:"center",padding:"56px 0",color:"#94a3b8",boxShadow:"0 1px 3px rgba(15,23,42,.08), 0 8px 20px -6px rgba(15,23,42,.22)"}}>
@@ -2904,7 +2905,7 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
           <div key={categoria} style={{marginBottom:18}}>
             <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
               <div style={{width:4,height:16,background:RED,borderRadius:2}}/>
-              <h3 style={{margin:0,fontSize:15,fontWeight:800,color:"#334155"}}>{catLabel(categoria.split("|")[0])}{categoria.includes("|")?" · "+categoria.split("|")[1]:""}</h3>
+              <h3 style={{margin:0,fontSize:15,fontWeight:800,color:"#334155"}}>{catNombre(categoria.split("|")[0])}{categoria.includes("|")?" · "+categoria.split("|")[1]:""}</h3>
               <span style={{fontSize:13,color:"#94a3b8"}}>({rows.length})</span>
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(320px,1fr))",gap:10}}>
@@ -3008,7 +3009,7 @@ function ProductoModal({prod,inventario=[],isG,onClose,onSave}){
     <Modal title={editing?"Editar producto":"Nuevo producto de inventario"} onClose={onClose} maxWidth={520}>
       <Field label="Categoría">
         <select style={inp} value={categoria} onChange={e=>cambioCat(e.target.value)}>
-          {INV_CATEGORIAS.map(c=><option key={c} value={c}>{catLabel(c)}</option>)}
+          {INV_CATEGORIAS.map(c=><option key={c} value={c}>{catNombre(c)}</option>)}
         </select>
       </Field>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
@@ -3041,12 +3042,9 @@ function ProductoModal({prod,inventario=[],isG,onClose,onSave}){
             <input type="checkbox" checked={publicarWeb} onChange={e=>setPublicarWeb(e.target.checked)}/> 🌐 Publicar en la web (telefoxsas.com)
           </label>
           {publicarWeb&&<>
-            <Field label={`Precio público (por ${unidad}, IVA incluido) — vacío = «Precio por cotización»`}>
-              <NumInp value={precioWeb} onChange={setPrecioWeb} placeholder="Ej: 15000" unit="$"/>
-            </Field>
             <Field label="Imagen (enlace https, opcional)"><input style={inp} value={imagenWeb} onChange={e=>setImagenWeb(e.target.value)} placeholder="https://…"/></Field>
           </>}
-          <div style={{fontSize:11,color:"#1e40af"}}>La web muestra disponibilidad (disponible / pocas / bajo pedido) según el stock, nunca las cantidades ni el precio mínimo.</div>
+          <div style={{fontSize:11,color:"#1e40af"}}>La web muestra disponibilidad (disponible / pocas / bajo pedido) según el stock, nunca precios ni cantidades.</div>
         </div>
       )}
       <Field label="Nombre / referencia (puedes cambiarlo; si lo dejas vacío se arma solo con categoría, calibre y medida)">

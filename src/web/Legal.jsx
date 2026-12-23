@@ -108,7 +108,7 @@ function Terminos() {
       <p>Al usar este sitio acepta estos términos. Debe dar información veraz y no usar el sitio para fines ilícitos ni para afectar su funcionamiento. Los textos, las fotos, el diseño y el logo de {LEGAL.marca} son de la empresa.</p>
 
       <h2>3. Productos, precios y disponibilidad</h2>
-      <p>Los precios están en pesos colombianos (COP) y son precios de lista con IVA incluido, salvo que se indique otra cosa. Las fotos, descripciones, dibujos y el cálculo de materiales del armador de cercas son referenciales y no reemplazan la medición en obra. La disponibilidad "Disponible", "Pocas unidades" o "Bajo pedido" es informativa y puede cambiar; la confirmamos al cotizar. Podemos corregir un precio publicado por error evidente antes de confirmar su pedido.</p>
+      <p>Este sitio no publica precios: el precio, en pesos colombianos (COP), se informa en la cotización. Las fotos, descripciones, dibujos y el cálculo de materiales del armador de cercas son referenciales y no reemplazan la medición en obra. La disponibilidad "Disponible", "Pocas unidades" o "Bajo pedido" es informativa y puede cambiar; la confirmamos al cotizar. Podemos corregir un precio cotizado por error evidente antes de confirmar su pedido.</p>
 
       <h2>4. Cotizaciones y compra</h2>
       <p>Este sitio no procesa pagos. Al enviar su solicitud, un asesor le responde con el precio final, la disponibilidad, el costo del transporte y la forma de pago. La cotización no obliga a ninguna de las partes hasta que usted la acepte y nosotros confirmemos su pedido. Las cotizaciones son válidas por 15 días, salvo que el documento indique otra cosa.</p>

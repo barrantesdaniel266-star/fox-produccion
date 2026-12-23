@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { FAMILIAS, FOTOS_CABLE, COLORES_PVC, familiaDe } from "./familias.js";
+import { FOTOS_CABLE, COLORES_PVC } from "./familias.js";
+import { CATEGORIAS } from "../categorias.js";
 import { slugColor } from "../colores.js";
 import { ficha } from "./catalogo.js";
 import Configurador from "./Configurador.jsx";
@@ -28,8 +29,7 @@ function Medida({ t, onAgregar, onChat }) {
   );
 }
 
-const deTipo = (t, productos) => productos.filter(p => (t.cats.includes(p.categoria) || (t.id === "accesorios" && familiaDe(p.categoria) === "otros"))
-  && (!t.re || t.re.test(p.nombre)) && (!t.no || !t.no.test(p.nombre)));
+const deTipo = (t, productos) => productos.filter(p => p.categoria === t.k);
 const cuantas = n => n ? `${n} referencia${n === 1 ? "" : "s"}` : "A pedido";
 
 // Malla en PVC: la misma foto, teñida en cada color que se maneja.
@@ -61,11 +61,13 @@ export default function Explorador({ sel, setSel, productos, fila, buscar, onAgr
   const [calcular, setCalcular] = useState(false);
   const [fil, setFil] = useState({});
   const [todos, setTodos] = useState(false);
-  const f = FAMILIAS.find(x => x.k === sel.f) || FAMILIAS[0];
-  const t = f.tipos.find(x => x.id === sel.t) || f.tipos[0];
+  // Solo se muestran las categorías con referencias publicadas; una categoría nueva del inventario aparece sola.
+  const nuevas = [...new Set(productos.map(p => p.categoria))].filter(k => !CATEGORIAS.some(c => c.k === k)).map(k => ({ k, id: k, n: k, unidad: "unidades", datos: [] }));
+  const cats = [...CATEGORIAS, ...nuevas].filter(c => productos.length ? deTipo(c, productos).length : c.k !== "Otro");
+  const t = cats.find(c => c.id === sel.t) || cats[0];
   const stock = deTipo(t, productos);
   const hallados = q.trim() ? buscar(q) : [];
-  const elegir = (fk, tid) => { setSel({ f: fk, t: tid }); setCalcular(false); setQ(""); setFil({}); setTodos(false); };
+  const elegir = tid => { setSel({ t: tid }); setCalcular(false); setQ(""); setFil({}); setTodos(false); };
   // Filtros según las medidas que traen las referencias de este producto
   const grupos = ["Calibre", "Hueco", "Altura", "Diámetro", "Largo", "Color"].map(k => [k, [...new Set(stock.map(p => Object.fromEntries(ficha(p))[k]).filter(Boolean))].sort((a, b) => parseFloat(a) - parseFloat(b) || a.localeCompare(b))]).filter(g => g[1].length > 1);
   const vistos = stock.filter(p => { const d = Object.fromEntries(ficha(p)); return Object.entries(fil).every(([k, v]) => !v || d[k] === v); });
@@ -83,7 +85,6 @@ export default function Explorador({ sel, setSel, productos, fila, buscar, onAgr
             <input className="inp" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Escribe: malla cal 12,5 · tubo 2 · púas" aria-label="Buscar productos" autoComplete="off" />
           </div>
         </div>
-        <div className="sugeridas">{["malla cal 12,5", "malla importada", "tubo cal 16", "poste", "púas", "concertina", "gavión", "PVC verde"].map(x => <button key={x} className={q === x ? "on" : ""} onClick={() => setQ(q === x ? "" : x)}>{x}</button>)}</div>
         {q.trim() ? (
           <div aria-live="polite">
             <p className="lead">{hallados.length} resultado{hallados.length === 1 ? "" : "s"} para «{q.trim()}»</p>
@@ -91,18 +92,11 @@ export default function Explorador({ sel, setSel, productos, fila, buscar, onAgr
             {!hallados.length && <p className="estado">No encontramos esa referencia. <button className="cu-link" onClick={() => onChat(`Busco: ${q}`)}>Pregúntale a un asesor</button></p>}
           </div>
         ) : (<>
-          <div className="cats">
-            {FAMILIAS.map(x => (
-              <button key={x.k} className={"cat" + (x.k === f.k ? " on" : "") + (x.foto ? "" : " marca")} aria-pressed={x.k === f.k} onClick={() => elegir(x.k, x.tipos[0].id)}>
+          <div className="cats" role="group" aria-label="Categorías">
+            {cats.map(x => (
+              <button key={x.id} className={"cat" + (x.id === t.id ? " on" : "") + (x.foto ? "" : " marca")} aria-pressed={x.id === t.id} onClick={() => elegir(x.id)}>
                 {x.foto && <img src={x.foto} alt="" width="1400" height="1050" loading="lazy" />}
-                <span className="cat-txt"><h3>{x.n}</h3><small>{cuantas(x.tipos.reduce((s, y) => s + deTipo(y, productos).length, 0))}</small></span>
-              </button>
-            ))}
-          </div>
-          <div className="tipos" role="group" aria-label={`Productos de ${f.n}`}>
-            {f.tipos.map(x => (
-              <button key={x.id} className={x.id === t.id ? "on" : ""} aria-pressed={x.id === t.id} onClick={() => elegir(f.k, x.id)}>
-                                <span><b>{x.n}</b><small>{cuantas(deTipo(x, productos).length)}</small></span>
+                <span className="cat-txt"><h3>{x.n}</h3><small>{cuantas(deTipo(x, productos).length)}</small></span>
               </button>
             ))}
           </div>
@@ -111,10 +105,9 @@ export default function Explorador({ sel, setSel, productos, fila, buscar, onAgr
               {t.id === "pvc" ? <GaleriaPVC color={fil.Color} onColor={c => setFil(x => ({ ...x, Color: c }))} /> : t.calc !== "cable" && <Galeria key={t.id} t={t} />}
               <div className="det-info">
                 <h3>{t.n}</h3>
-                <p>{f.intro}</p>
                 <dl>{t.datos.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
                 <div className="det-acts">
-                  {!sinRefs && <button className="btn red" onClick={() => { setCalcular(!verCalc); if (sel.calc) setSel({ f: f.k, t: t.id }); }} aria-expanded={verCalc}>{verCalc ? "Ocultar calculadora" : "Calcular mi medida"}</button>}
+                  {!sinRefs && <button className="btn red" onClick={() => { setCalcular(!verCalc); if (sel.calc) setSel({ t: t.id }); }} aria-expanded={verCalc}>{verCalc ? "Ocultar calculadora" : "Calcular mi medida"}</button>}
                   <button className="btn line" onClick={() => onChat(`Quiero información de: ${t.n}${t.id === "pvc" && fil.Color ? `, color ${fil.Color}` : ""}`)}>Preguntar a un asesor</button>
                 </div>
               </div>
