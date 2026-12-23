@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { FOTOS_CABLE, COLORES_PVC } from "./familias.js";
 import { CATEGORIAS } from "../categorias.js";
 import { slugColor } from "../colores.js";
@@ -66,6 +66,7 @@ export default function Explorador({ sel, setSel, productos, fila, buscar, onAgr
   const cats = [...CATEGORIAS, ...nuevas].filter(c => productos.length ? deTipo(c, productos).length : c.k !== "Otro");
   const t = cats.find(c => c.id === sel.t) || cats[0];
   const stock = deTipo(t, productos);
+  useEffect(() => { setFil({}); setTodos(false); }, [t.id]);   // un filtro no pasa de una categoría a otra
   const hallados = q.trim() ? buscar(q) : [];
   const elegir = tid => { setSel({ t: tid }); setCalcular(false); setQ(""); setFil({}); setTodos(false); };
   // Filtros según las medidas que traen las referencias de este producto

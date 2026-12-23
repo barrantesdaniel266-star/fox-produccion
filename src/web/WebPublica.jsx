@@ -284,7 +284,8 @@ export default function WebPublica() {
               <div style={{ marginTop: 18 }}>
                 <p style={{ fontSize: 13, color: "var(--mut)", margin: "0 0 14px" }}>Un asesor confirma precio, existencias y despacho.</p>
                 <div style={{ display: "grid", gap: 10 }}>
-                  <button className="btn red" onClick={pedirChat}>Enviar a un asesor (chat)</button>
+                  {textoCot().length > 1500 && <p style={{ fontSize: 13, color: "var(--mut)", margin: 0 }}>Tu lista es larga y el chat la cortaría. Envíala por WhatsApp.</p>}
+                  <button className="btn red" onClick={pedirChat} disabled={textoCot().length > 1500}>Enviar a un asesor (chat)</button>
                   {waNum && <a className="btn wa" href={waLink(waNum, textoCot())} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>}
                 </div>
               </div>

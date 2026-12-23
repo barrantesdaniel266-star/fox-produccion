@@ -485,3 +485,11 @@ html{scroll-behavior:smooth;scroll-padding-top:92px}
 .fx .detalle{margin-top:18px}
 .fx .ex-cab{margin-bottom:24px}
 .fx .cat.marca{background:url(/web/textura.png) center/140px,var(--ink)}
+.fx .cal-muestra fieldset.ops{border:0;margin:18px 0 0;padding:0;min-width:0}
+.fx .cal-muestra .ops legend{font-weight:700;color:var(--ink);margin-bottom:10px;padding:0}
+.fx .cal-muestra .ops>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px}
+.fx .cal-muestra .ops button{min-height:44px;border:1px solid #d3d6da;border-radius:6px;background:#fff;color:var(--ink);font-weight:700}
+.fx .cal-muestra .ops button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.fx .cal-muestra .btn.red{width:100%;justify-content:center;margin-top:24px;min-height:52px;border-radius:6px}
+.fx .cal-muestra .chico{margin:12px 0 0;text-align:center}
+.fx .cal-muestra .ops button{white-space:nowrap;padding:0 6px}

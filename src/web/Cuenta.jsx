@@ -177,7 +177,7 @@ function Cotizaciones({ user }) {
     <ul className="cu-l">
       {cots.map(c => (
         <li key={c.id}><details>
-          <summary><span><b>COT-{c.id.slice(0, 6).toUpperCase()}</b> <small>{fecha(c.ts)}</small></span><span className="cu-est">{c.estado === "nueva" ? "Enviada" : c.estado}</span></summary>
+          <summary><span><b>COT-{c.id.slice(0, 6).toUpperCase()}</b> <small>{fecha(c.ts)}</small></span><span className="cu-est">{c.estado === "nueva" ? "Enviada" : c.estado === "descartada" ? "Cerrada" : c.estado}</span></summary>
           <pre>{c.texto}</pre>
         </details></li>
       ))}

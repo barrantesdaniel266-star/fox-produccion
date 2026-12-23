@@ -25,6 +25,7 @@ import { signInWithPopup, signOut } from "firebase/auth";
 import logoUrl from "./assets/logo.png";
 import Tablero from "./Tablero.jsx";
 import ChatTab from "./ChatTab.jsx";
+import CotizacionesWeb from "./CotizacionesWeb.jsx";
 
 const RED="#E8262A", DARK="#1a1a1a", GREEN="#16a34a";
 const APP_VERSION="v2026.09.23-E3";
@@ -281,6 +282,7 @@ function computeInventario(orders,remisiones,inventario){
     const isStock=esStockCliente(o.cliente);
     const entregado=o.estadoEntrega==="entregado";
     if(entregado&&!isStock) return;
+    if(o.pasadaAInventario) return;   // ya está en el inventario manual
     const sede=SEDES.includes(o.sede)?o.sede:"Centro";
     normalizeItems(o).forEach(it=>{
       if(it.status!=="completed") return;
@@ -599,7 +601,7 @@ export default function App(){
   },[user?.username]);
 
   const login=u=>{ const v={...u,t0:u.t0||Date.now()}; setUser(v); sessionStorage.setItem("fox_session",JSON.stringify(v)); };   // sesión solo mientras el navegador está abierto (máx. 12 h)
-  const logout=()=>{ setUser(null); sessionStorage.removeItem("fox_session"); localStorage.removeItem("fox_session"); signOut(auth).catch(()=>{}); };
+  const logout=useCallback(()=>{ setUser(null); sessionStorage.removeItem("fox_session"); localStorage.removeItem("fox_session"); signOut(auth).catch(()=>{}); },[]);
 
   if(user&&!ready)return <Splash error={dbErr}/>;
   if(!user)return <Login onLogin={login}/>;
@@ -742,21 +744,26 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
   // Número de items activos en total
   const activeItemCount=orders.reduce((acc,o)=>acc+normalizeItems(o).filter(it=>it.status==="active").length,0);
 
-  const withSave=async fn=>{setSaving(true);try{await fn();}catch(e){alert("Error al guardar: "+mensajeError(e));}finally{setSaving(false);}};
+  const withSave=async fn=>{setSaving(true);try{await fn();return true;}catch(e){alert("Error al guardar: "+mensajeError(e));return false;}finally{setSaving(false);}};
 
   // Devuelve el arreglo de logs de una orden + nuevas entradas
   const withLogs=(o,...entries)=>[...(Array.isArray(o?.logs)?o.logs:[]),...entries];
 
   const createOrder=async d=>{
     if(orders.find(o=>o.orden===d.orden)) return "Ya existe una orden con este número";
-    await withSave(()=>setDoc(doc(db,"orders",d.orden),{
+    const ok=await withSave(()=>runTransaction(db,async tx=>{
+    const ref=doc(db,"orders",d.orden);
+    if((await tx.get(ref)).exists()) throw new Error("Ya existe una orden con este número");
+    tx.set(ref,{
       ...d,
       remision:d.remision||"",
       vendedora:user.username,vendedoraName:user.name,
       status:"queue",timestamp:Date.now(),completedAt:null,
       estadoEntrega:"pendiente",fechaEntrega:null,
       logs:[makeLog(user,"Creó la orden",d.remision?`Remisión: ${d.remision}`:"")],
+    });
     }));
+    if(!ok) return "No se guardó la orden";
     // Crea/actualiza el cliente automáticamente (salvo órdenes de stock)
     if(d.cliente&&!esStockCliente(d.cliente)) await upsertCliente(d.clienteData||{nombre:d.cliente});
     return null;
@@ -939,8 +946,28 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
       const actual=Number(data.stock?.[sede])||0;
       const nuevoStock={ ...(data.stock||{}), [sede]: Math.max(0, actual+delta) };
       const mov=[...(Array.isArray(data.mov)?data.mov:[]), entry].slice(-120);
+      if(actual+delta<0) throw new Error(`Stock insuficiente en ${sede}: hay ${actual}`);
       tx.update(ref, {stock:nuevoStock, mov});
     }));
+  };
+  // Varias entradas o salidas en una sola transacción: suma las líneas repetidas y lee el stock actual.
+  const moverVarios=async lineas=>{
+    const porId={};
+    lineas.forEach(l=>{ (porId[l.id]=porId[l.id]||[]).push(l); });
+    await runTransaction(db, async tx=>{
+      const snaps=[];
+      for(const id of Object.keys(porId)) snaps.push([id,await tx.get(doc(db,"inventario",id))]);
+      for(const [id,snap] of snaps){
+        if(!snap.exists()) continue;
+        const data=snap.data(), stock={...(data.stock||{})}, entradas=[];
+        porId[id].forEach(l=>{
+          stock[l.sede]=(Number(stock[l.sede])||0)+(l.tipo==="salida"?-l.cant:l.cant);
+          if(stock[l.sede]<0) throw new Error(`Stock insuficiente de ${data.nombre||"un producto"} en ${l.sede}`);
+          entradas.push({ts:Date.now(),tipo:l.tipo,sede:l.sede,cant:l.cant,motivo:l.motivo,usuario:user.name});
+        });
+        tx.update(doc(db,"inventario",id),{stock,mov:[...(Array.isArray(data.mov)?data.mov:[]),...entradas].slice(-120)});
+      }
+    });
   };
   // Productos con stock en o por debajo del mínimo (para alertas)
   const lowStock=[];
@@ -1016,22 +1043,12 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
   const createDocumento=async d=>{
     const numero=nextNumero(d.tipo);
     const id=(d.tipo==="remision"?"rem_":"cot_")+Date.now();
-    await withSave(async()=>{
+    const ok=await withSave(async()=>{
       // Actualiza/crea el cliente (mini-CRM) con los datos capturados al imprimir
       await upsertCliente(d.cliente);
       // Descuenta del stock si es una remisión vendida desde inventario
       if(d.tipo==="remision"&&d.origen==="stock"){
-        for(const it of d.items){
-          if(!it.productoId) continue;
-          const p=inventario.find(x=>x.id===it.productoId);
-          if(!p) continue;
-          const sede=it.sede||d.sede;
-          const actual=Number(p.stock?.[sede])||0;
-          const nuevoStock={...(p.stock||{}),[sede]:Math.max(0,actual-(Number(it.cantidad)||0))};
-          const entry={ts:Date.now(),tipo:"salida",sede,cant:Number(it.cantidad)||0,motivo:`Remisión #${numero} · ${d.cliente?.nombre||""}`,usuario:user.name};
-          const mov=[...(Array.isArray(p.mov)?p.mov:[]),entry].slice(-120);
-          await updateDoc(doc(db,"inventario",p.id),{stock:nuevoStock,mov});
-        }
+        await moverVarios(d.items.filter(it=>it.productoId&&Number(it.cantidad)>0).map(it=>({id:it.productoId,sede:it.sede||d.sede,cant:Number(it.cantidad),tipo:"salida",motivo:`Remisión #${numero} · ${d.cliente?.nombre||""}`})));
       }
       await setDoc(doc(db,"remisiones",id),{
         id,tipo:d.tipo,numero,origen:d.origen||null,ordenRef:d.ordenRef||null,cotizacionRef:d.cotizacionRef||null,atendioNombre:d.atendioNombre||user.name,
@@ -1043,7 +1060,7 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
       // Marca la cotización como convertida (evita convertirla dos veces)
       if(d.cotizacionRef) await updateDoc(doc(db,"remisiones",d.cotizacionRef.id),{convertidaA:{id,numero,ts:Date.now()}});
     });
-    return {numero,id};
+    return ok?{numero,id}:null;
   };
 
   // Editar una cotización existente (conserva número, fecha y creador). Las remisiones no se editan:
@@ -1076,16 +1093,7 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
     const o=orders.find(x=>String(x.orden)===String(orden));
     if(!o) return;
     await withSave(async()=>{
-      for(const a of asigns){
-        if(!a.productoId||!(Number(a.cant)>0)) continue;
-        const p=inventario.find(x=>x.id===a.productoId);
-        if(!p) continue;
-        const actual=Number(p.stock?.[a.sede])||0;
-        const nuevoStock={...(p.stock||{}),[a.sede]:actual+(Number(a.cant)||0)};
-        const entry={ts:Date.now(),tipo:"entrada",sede:a.sede,cant:Number(a.cant)||0,motivo:`Orden #${orden} no comprada`,usuario:user.name};
-        const mov=[...(Array.isArray(p.mov)?p.mov:[]),entry].slice(-120);
-        await updateDoc(doc(db,"inventario",p.id),{stock:nuevoStock,mov});
-      }
+      await moverVarios(asigns.filter(a=>a.productoId&&Number(a.cant)>0).map(a=>({id:a.productoId,sede:a.sede,cant:Number(a.cant),tipo:"entrada",motivo:`Orden #${orden} no comprada`})));
       await updateDoc(doc(db,"orders",String(orden)),{
         pasadaAInventario:true,
         logs:withLogs(o,makeLog(user,"Pasada a inventario","El cliente no compró; productos enviados al stock")),
@@ -1100,6 +1108,11 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
 
 
 
+  const [cotsWeb,setCotsWeb]=useState([]);
+  useEffect(()=>{
+    if(!["gerencia","vendedora"].includes(user.role)) return;
+    return onSnapshot(collection(db,"cotizacionesWeb"),s=>setCotsWeb(s.docs.map(d=>({id:d.id,...d.data()}))),()=>{});
+  },[user.role]);
   const movPendientes=movimientos.filter(m=>m.estado==="enviado"&&m.destino===user.sede&&!isG&&!isLogistica).length;
   const tabs=[
     {id:"tablero",    label:"📊 Tablero",        count:0},
@@ -1110,7 +1123,7 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
     {id:"inventario", label:"📦 Inventario",    count:lowStock.length},
     {id:"ventas",     label:"🧾 Ventas",         count:0},
     {id:"clientes",   label:"👤 Clientes",       count:0},
-    ...((isG||isVendedora)?[{id:"chat",label:"💬 Chat web",count:chatsSinLeer}]:[]),
+    ...((isG||isVendedora)?[{id:"chat",label:"💬 Chat web",count:chatsSinLeer},{id:"cotweb",label:"📝 Cotizaciones web",count:cotsWeb.filter(c=>(c.estado||"nueva")==="nueva").length}]:[]),
     ...(isG?[{id:"usuarios",label:"🔑 Usuarios",count:0}]:[]),
   ];
   // Pestañas con historial (#/ventas): «Atrás» vuelve a la pestaña anterior y nunca saca al usuario del sistema
@@ -1204,6 +1217,7 @@ function Shell({user,onLogout,orders,movimientos=[],inventario=[],remisiones=[],
           onEliminar={isG?(c=>{if(window.confirm(`¿Eliminar al cliente "${c.nombre}"?\n\nSolo se borra su ficha. Sus órdenes, remisiones y cotizaciones NO se borran. Si vuelve a comprar, se creará de nuevo.`))eliminarCliente(c);}):null}/>}
         {tab==="usuarios"&&isG&&<UsuariosTab user={user}/>}
         {tab==="chat"&&(isG||isVendedora)&&<ChatTab conversaciones={conversaciones} user={user}/>}
+        {tab==="cotweb"&&(isG||isVendedora)&&<CotizacionesWeb lista={cotsWeb} user={user}/>}
         {tab==="history"&&<HistoryTab orders={doneOrders} allOrders={orders} isG={isG}
           onDel={canDelete?(r=>{if(window.confirm(`¿Confirmas eliminar el registro #${r}?`))removeOrder(r);}):null}
           onDetail={o=>setModal({t:"detail",order:o})}
@@ -2844,6 +2858,7 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
   const all=computeInventario(orders,remisiones,inventario).all;
 
   const [soloSinPrecio,setSoloSinPrecio]=useState(false);
+  const porPublicar=p=>!p.publicarWeb&&!(p.categoria==="Malla PVC"&&!colorDe(p));   // las PVC sin color no van a la web
   const sinPrecio=p=>!p.derivado&&(p.precioMin===""||p.precioMin==null||Number(p.precioMin)<=0);
   const nSinPrecio=all.filter(sinPrecio).length;
   const estadoDe=p=>{ const t=SEDES.reduce((a,s)=>a+(Number(p.stock?.[s])||0),0); if(t<=0) return "agotado"; if((p.minimo||0)>0&&t<=p.minimo) return "bajo"; return "ok"; };
@@ -2891,7 +2906,7 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
       <div style={{display:"flex",gap:8,marginBottom:12,flexWrap:"wrap",alignItems:"center"}}>
         <input style={{...inp,flex:1,minWidth:200}} placeholder="Buscar por nombre, calibre o medida..." value={q} onChange={e=>setQ(e.target.value)}/>
         {isG&&<button onClick={onNuevo} style={btnR}>+ Producto importado</button>}
-        {isG&&onPublicar&&inventario.some(p=>!p.publicarWeb)&&<button onClick={()=>onPublicar(inventario.filter(p=>!p.publicarWeb))} style={{...btnS,fontWeight:700}}>🌐 Publicar todos en la web</button>}
+        {isG&&onPublicar&&inventario.some(porPublicar)&&<button onClick={()=>onPublicar(inventario.filter(porPublicar))} style={{...btnS,fontWeight:700}}>🌐 Publicar todos en la web</button>}
       </div>
       <InventarioFiltros items={all} cats={cats} cat={cat} setCat={setCat} fil={fil2} setFil={setFil2} nombre={catNombre}/>
 
@@ -3591,6 +3606,7 @@ function NuevaVentaModal({tipo:tipoInit,desde=null,editar=null,user,inventario,o
     }
     const r=await onCreate(data);
     setLoading(false);
+    if(!r) return;   // no se guardó: se queda en el formulario
     onDone({...data,numero:r?.numero,timestamp:Date.now(),creadoPorNombre:user.name});
   };
 
