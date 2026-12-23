@@ -68,7 +68,7 @@ export default function Explorador({ sel, setSel, productos, fila, buscar, onAgr
         <div className="ex-cab">
           <h2 className="h2">Busca tu producto</h2>
           <div className="buscador">
-            <input className="inp" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Escribe: malla cal 12,5 · tubo 2 · púas" aria-label="Buscar productos" autoComplete="off" />
+            <input className="inp" type="search" name="q" value={q} onChange={e => setQ(e.target.value)} placeholder="Ej.: malla cal 12,5, tubo 2, púas…" aria-label="Buscar productos" autoComplete="off" />
           </div>
         </div>
         <div className="sugeridas">{["malla cal 12,5", "malla importada", "tubo cal 16", "poste", "púas", "concertina", "gavión", "PVC verde"].map(x => <button key={x} className={q === x ? "on" : ""} onClick={() => setQ(q === x ? "" : x)}>{x}</button>)}</div>

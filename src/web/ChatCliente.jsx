@@ -205,7 +205,7 @@ export default function ChatCliente({ abierto, setAbierto, solicitud, color }) {
       <style>{ESTILOS_CHAT}</style>
       {!abierto && (
         <button onClick={() => setAbierto(true)} aria-label={sinLeer ? `Abrir chat, ${sinLeer} mensaje(s) nuevo(s)` : "Abrir chat"} style={{ position: "fixed", right: 16, bottom: 16, zIndex: 50, background: color, color: "#fff", border: "none", borderRadius: 999, padding: "0 20px", minHeight: 52, fontSize: 16, fontWeight: 700, boxShadow: "0 8px 24px rgba(0,0,0,.3)", cursor: "pointer" }}>
-          💬 Chatea con una asesora
+          Chatea con una asesora
           {sinLeer > 0 && <span style={{ marginLeft: 8, background: "#231f20", color: "#fff", borderRadius: 999, padding: "1px 8px", fontSize: 13 }}>{sinLeer}</span>}
         </button>
       )}

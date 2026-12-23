@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import ChatCliente from "./ChatCliente.jsx";
 import { CuentaPanel, useClienteWeb, guardarCotizacionCuenta, prellenarChat } from "./Cuenta.jsx";
-import { Portada, Fabrica } from "./Secciones.jsx";
+import { Portada, Fabrica, Logo3D } from "./Secciones.jsx";
+import FondoMalla from "./FondoMalla.jsx";
 import Explorador from "./Explorador.jsx";
 import Calibres from "./Calibres.jsx";
 import { SEO_TITULO, PREGUNTAS } from "./seo.js";
@@ -62,18 +63,6 @@ export default function WebPublica() {
   const cuenta = useClienteWeb();
   // Con cuenta, el chat arranca con nombre y celular ya llenos (los lee de localStorage)
   useEffect(() => { prellenarChat(cuenta.perfil); }, [cuenta.perfil]);
-
-  // Tipografías de marca (Archivo para títulos, Inter para texto)
-  useEffect(() => {
-    if (document.getElementById("fx-fonts")) return;
-    ["https://fonts.googleapis.com", "https://fonts.gstatic.com"].forEach(h => {
-      const p = document.createElement("link"); p.rel = "preconnect"; p.href = h; if (h.includes("gstatic")) p.crossOrigin = ""; document.head.appendChild(p);
-    });
-    const l = document.createElement("link");
-    l.id = "fx-fonts"; l.rel = "stylesheet";
-    l.href = "https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,600..900&family=Inter:wght@400;500;600;700&display=swap";
-    document.head.appendChild(l);
-  }, []);
 
   // Inventario y contenido en vivo (la CDN lo refresca cada ~10 s)
   useEffect(() => {
@@ -156,6 +145,7 @@ export default function WebPublica() {
 
   return (
     <div className="fx">
+      <a className="saltar" href="#productos">Saltar a los productos</a>
       {cfg.banner && <div className="aviso">{cfg.banner}</div>}
       <header className={"hd" + (bajo || menu ? " solida" : "")}>
         <div className="wrap">
@@ -173,7 +163,9 @@ export default function WebPublica() {
         {ES_NAVIDAD && <Luces />}
       </header>
 
-      <Portada titulo={tituloHero} texto={cfg.heroSubtitulo} onArmar={calcularCerca} onVer={() => ir("productos")} waHref={waNum && waLink(waNum, waTxt)} />
+      <Portada titulo={tituloHero} texto={cfg.heroSubtitulo} onArmar={calcularCerca} onVer={() => ir("productos")} />
+
+      <main>
 
       <Explorador sel={sel} setSel={setSel} productos={catalogo} fila={fila} buscar={buscar} onAgregar={agregarCerca} onChat={preguntar} errCat={errCat} cargando={cargando} />
 
@@ -215,14 +207,18 @@ export default function WebPublica() {
         </div>
       </section>
 
+      </main>
+
       <footer className="ft">
+        <FondoMalla />
         <div className="wrap">
+          <div className="ft-marca"><p>Mallas y<br />Alambres Fox</p><Logo3D /></div>
           <div className="cols">
             <div><img className="lg" src="/web/logo.png" alt={cfg.titulo} width="162" height="54" loading="lazy" /><p style={{ fontSize: 14, maxWidth: 320 }}>Fabricantes de malla eslabonada, postes, tubería y alambres en Bogotá.</p></div>
                         <div><h4>Contacto</h4>{waNum && <a href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer">WhatsApp</a>}{cfg.email && <a href={`mailto:${cfg.email}`}>{cfg.email}</a>}{cfg.instagram && <a href={cfg.instagram} target="_blank" rel="noreferrer">Instagram</a>}{cfg.facebook && <a href={cfg.facebook} target="_blank" rel="noreferrer">Facebook</a>}<a href="#" onClick={e => { e.preventDefault(); setChat(true); }}>Chat con un asesor</a></div>
-            <div><h4>Sedes</h4>{sedes.map(s => <a key={s.nombre} href="#sedes">{s.nombre}<br /><span style={{ fontSize: 12, color: "#8a8789" }}>{s.direccion}</span></a>)}</div>
+            <div><h4>Sedes</h4>{sedes.map(s => <a key={s.nombre} href="#sedes">{s.nombre}<br /><span className="ft-dir">{s.direccion}</span></a>)}</div>
           </div>
-          <div className="cp"><span>© {new Date().getFullYear()} {cfg.titulo}. Todos los derechos reservados.</span><span><a href="/terminos#garantia">Garantía</a><a href="/privacidad">Política de datos personales</a> · <a href="/terminos">Términos y condiciones</a></span></div>
+          <div className="cp"><span>© {new Date().getFullYear()} {cfg.titulo}. Todos los derechos reservados.</span><span><a href="/terminos#garantia">Garantía</a><a href="/privacidad">Política de datos personales</a><a href="/terminos">Términos y condiciones</a></span></div>
         </div>
         <div className="band" />
       </footer>
@@ -232,7 +228,6 @@ export default function WebPublica() {
         {waNum && <a href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer">WhatsApp</a>}
         <button className="r" onClick={() => setVerCarro(true)}>Cotización{nCot > 0 && ` (${nCot})`}</button>
       </div>
-      {waNum && <a className="wa-f" href={waLink(waNum, waTxt)} target="_blank" rel="noreferrer" aria-label="Escribir por WhatsApp"><Ico d={I.wa} size={28} /></a>}
 
       {prod && (
         <div className="ov" onClick={() => setProd(null)}>
