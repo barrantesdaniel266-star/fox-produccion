@@ -9,7 +9,7 @@ import { buscarEn, trozos } from "../buscador.js";
 import { unir, filtrar, ficha, fotoDe, tipoDe } from "./catalogo.js";
 import { ES_NAVIDAD, Luces } from "./Navidad.jsx";
 import { CONFIG_DEFAULT } from "./configDefault.js";
-import { money, telefonosWa, waLink, mapaEmbed, mapaRuta, fotoCategoria, catNombre, DISP } from "./webUtils.js";
+import { money, telefonosWa, waLink, mapaEmbed, mapaRuta, catNombre, DISP } from "./webUtils.js";
 import "./web.css";
 
 // Campos que busca el motor en cada producto (el nombre pesa más que la categoría o las medidas)
@@ -138,26 +138,20 @@ export default function WebPublica() {
   const calcularCerca = () => { setSel({ f: "mallas", t: "eslabonada", calc: true }); ir("productos"); };
   const preguntar = texto => { setSolicitud({ n: Date.now(), texto }); setChat(true); };
   const agregarCerca = (texto, nombre) => { setArmados(a => [...a, { id: "cerca-" + Date.now(), texto, nombre }]); setVerCarro(true); };
-  const tarjeta = p => {
-                  const d = DISP[p.disponibilidad] || DISP.bajo_pedido;
-                  const spec = ficha(p).filter(r => r[0] !== "Grosor del alambre").map(([k, v]) => k === "Calibre" ? `Cal ${v}` : k === "Color" ? v : `${k} ${v}`).join(" · ");
-                  return (
-                    <article key={p.id} className="pc">
-                      <button className="ph" onClick={() => setProd(p)} aria-label={`Ver ${p.nombre}`}>
-                        <span className={"badge " + d.cls}>{d.t}</span>
-                        {fotoDe(p) ? <img className="foto" src={fotoDe(p)} alt={p.nombre} width="400" height="300" loading="lazy" decoding="async" />
-                          : <span className="sin-foto" />}
-                      </button>
-                      <div className="bd">
-                        <div className="ct">{catNombre(p.categoria)}</div>
-                        <button className="nm" onClick={() => setProd(p)}>{p.nombre}</button>
-                        {spec && <div className="spc">{spec}</div>}
-                        <div className="pr">{p.precio ? <>{money(p.precio)} <small>/ {p.unidad}</small></> : <span className="cq">Precio por cotización</span>}</div>
-                        <button className="btn dark sm" onClick={() => cambiar(p.id, 1)}>{carrito[p.id] ? `En cotización (${carrito[p.id]}) · +1` : "Agregar a cotización"}</button>
-                      </div>
-                    </article>
-                  );
-                };
+  // Una referencia = una fila: nombre, medidas, existencia y agregar. La foto solo aparece al buscar.
+  const fila = p => {
+    const d = DISP[p.disponibilidad] || DISP.bajo_pedido;
+    const spec = ficha(p).filter(r => r[0] !== "Grosor del alambre");
+    return (
+      <li key={p.id} className="fila">
+        <span className="mini">{fotoDe(p) ? <img src={fotoDe(p)} alt="" width="72" height="54" loading="lazy" decoding="async" /> : <i />}</span>
+        <button className="nm" onClick={() => setProd(p)}>{p.nombre}<small>Ver ficha</small></button>
+        <span className="specs">{spec.map(([k, v]) => <span key={k}><small>{k}</small>{v}</span>)}</span>
+        <span className={"disp " + d.cls}>{d.t}{p.precio ? <b>{money(p.precio)} / {p.unidad}</b> : null}</span>
+        <button className="btn dark sm" onClick={() => cambiar(p.id, 1)} aria-label={`Agregar ${p.nombre} a la cotización`}>{carrito[p.id] ? `En cotización (${carrito[p.id]})` : "Agregar"}</button>
+      </li>
+    );
+  };
   const tituloHero = String(cfg.heroTitulo || "").replace(/\*/g, "");
 
   return (
@@ -181,7 +175,7 @@ export default function WebPublica() {
 
       <Portada titulo={tituloHero} texto={cfg.heroSubtitulo} onArmar={calcularCerca} onVer={() => ir("productos")} waHref={waNum && waLink(waNum, waTxt)} />
 
-      <Explorador sel={sel} setSel={setSel} productos={catalogo} tarjeta={tarjeta} buscar={buscar} onAgregar={agregarCerca} onChat={preguntar} errCat={errCat} cargando={cargando} />
+      <Explorador sel={sel} setSel={setSel} productos={catalogo} fila={fila} buscar={buscar} onAgregar={agregarCerca} onChat={preguntar} errCat={errCat} cargando={cargando} />
 
       <Calibres onCotizar={preguntar} />
 
@@ -243,10 +237,10 @@ export default function WebPublica() {
       {prod && (
         <div className="ov" onClick={() => setProd(null)}>
           <div className="pm" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={prod.nombre}>
-            <div className="im"><img src={fotoDe(prod) || "/web/textura.png"} alt={prod.nombre} width="800" height="600" decoding="async" /></div>
+            <div className="im">{fotoDe(prod) ? <img src={fotoDe(prod)} alt={prod.nombre} width="800" height="600" decoding="async" /> : <div className="gal-sin"><img src="/web/isotipo.png" alt="" width="96" height="96" /><span>Foto pendiente</span></div>}</div>
             <div className="info">
               <button className="x" onClick={() => setProd(null)} aria-label="Cerrar">×</button>
-              <div className="eyebrow" style={{ marginBottom: 0 }}>{catNombre(prod.categoria)}</div>
+              <div className="pm-cat">{catNombre(prod.categoria)}</div>
               <h3>{prod.nombre}</h3>
               <table><tbody>
                 {[...ficha(prod), ["Medida", prod.medida], ["Se vende por", { kg: "kilo", metros: "metro", unidades: "unidad" }[prod.unidad] || prod.unidad], ["Disponibilidad", (DISP[prod.disponibilidad] || DISP.bajo_pedido).t], ["Precio", prod.precio ? `${money(prod.precio)} / ${prod.unidad} (IVA incl.)` : "Por cotización"]]

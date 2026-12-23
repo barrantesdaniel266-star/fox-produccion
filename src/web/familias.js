@@ -13,30 +13,30 @@ export const FOTOS_CABLE = ["unipolar", "azul", "amarillo", "rojo", "negro", "du
 const F = n => `/web/img/cat/${n}.jpg`;
 export const FAMILIAS = [
   {
-    k: "mallas", n: "Mallas", foto: F("c-mallas"), intro: "Tejidas en nuestra planta. Elige hueco, calibre y acabado.",
+    k: "mallas", n: "Mallas", foto: F("p-mallas"), intro: "Tejidas en nuestra planta. Elige hueco, calibre y acabado.",
     tipos: [
-      { id: "eslabonada", n: "Malla eslabonada", foto: F("eslabonada"), cats: ["Malla Eslabonada"], calc: "cerca", datos: [["Hueco", 'De 1" a 3"'], ["Calibre", "Del 8 al 16"]] },
-      { id: "pvc", n: "Malla eslabonada en PVC", foto: F("pvc"), cats: ["Malla PVC"], calc: "pvc", datos: [["Fabricación", "A pedido"], ["Color", "A elección"]] },
-      { id: "gallinero", n: "Malla gallinero y pajarito", foto: F("gallinero"), cats: ["Malla"], no: /c[eé]sped/i, unidad: "rollos", datos: [["Rollo", "30 y 36 m"], ["Hueco", '1/2", 3/4", 1 1/4" y 2"']] },
+      { id: "eslabonada", n: "Malla eslabonada", foto: F("p-eslabonada"), fotos: [F("p-eslabonada"), F("p-esl-hueco-grande"), F("p-esl-bodega")], cats: ["Malla Eslabonada"], calc: "cerca", datos: [["Hueco", 'De 1" a 3"'], ["Calibre", "Del 8 al 16"]] },
+      { id: "pvc", n: "Malla eslabonada en PVC", foto: F("p-pvc"), fotos: [F("p-pvc"), F("p-mallas")], cats: ["Malla PVC"], calc: "pvc", datos: [["Fabricación", "A pedido"], ["Color", "A elección"]] },
+      { id: "gallinero", n: "Malla gallinero y pajarito", foto: F("p-gallinero"), fotos: [F("p-gallinero"), F("p-gallinero-hueco-grande")], cats: ["Malla"], no: /c[eé]sped/i, unidad: "rollos", datos: [["Rollo", "30 y 36 m"], ["Hueco", '1/2", 3/4", 1 1/4" y 2"']] },
       { id: "cesped", n: "Malla césped", cats: ["Malla", "Otro"], re: /c[eé]sped/i, unidad: "metros", datos: [["Calibre", "16"], ["Hueco", '1 1/2"']] },
       { id: "ondulada", n: "Malla ondulada", cats: ["Malla Ondulada"], unidad: "m²", datos: [["Calibre", "8, 10.5 y 12.5"], ["Se vende por", "m²"]] },
     ],
   },
   {
-    k: "postes", n: "Postes y tubería", foto: F("c-postes"), intro: "La estructura que sostiene el cerramiento.",
+    k: "postes", n: "Postes y tubería", foto: F("p-tubos"), intro: "La estructura que sostiene el cerramiento.",
     tipos: [
-      { id: "postes", n: "Poste terminado", foto: F("postes"), cats: ["Postes"], unidad: "unidades", datos: [["Diámetro", '1 1/2" y 2"'], ["Calibre", "14, 16 y 18"]] },
-      { id: "tubos", n: "Tubo galvanizado", foto: F("tubos"), cats: ["Tubos"], unidad: "unidades", datos: [["Diámetro", '1 1/2" y 2"'], ["Largo", "3 y 6 m"], ["Calibre", "14, 16 y 18"]] },
+      { id: "postes", n: "Poste terminado", foto: F("p-poste-tubos"), cats: ["Postes"], unidad: "unidades", datos: [["Diámetro", '1 1/2" y 2"'], ["Calibre", "14, 16 y 18"]] },
+      { id: "tubos", n: "Tubo galvanizado", foto: F("p-tubos"), fotos: [F("p-tubos"), F("p-tubos-arrume")], cats: ["Tubos"], unidad: "unidades", datos: [["Diámetro", '1 1/2" y 2"'], ["Largo", "3 y 6 m"], ["Calibre", "14, 16 y 18"]] },
     ],
   },
   {
-    k: "alambres", n: "Alambres y seguridad", foto: F("c-alambres"), intro: "Para amarrar, tensar y proteger la parte alta.",
+    k: "alambres", n: "Alambres y seguridad", foto: F("p-puas"), intro: "Para amarrar, tensar y proteger la parte alta.",
     tipos: [
-      { id: "puas", n: "Alambre de púas", foto: F("puas"), cats: ["Alambre de Púas"], unidad: "rollos", datos: [["Calibre", "12.5, 14.5 y 16.5"], ["Rollo", "De 100 a 500 m"]] },
+      { id: "puas", n: "Alambre de púas", foto: F("p-puas"), cats: ["Alambre de Púas"], unidad: "rollos", datos: [["Calibre", "12.5, 14.5 y 16.5"], ["Rollo", "De 100 a 500 m"]] },
       { id: "concertina", n: "Concertina", cats: ["Concertina"], unidad: "unidades", datos: [["Material", "Acero inoxidable o galvanizada"], ["Largo", "6 m"]] },
       { id: "alambre", n: "Alambre galvanizado", cats: ["Alambre"], no: /pvc|guaya/i, unidad: "kg", datos: [["Calibre", "11, 12.5 y 14"]] },
       { id: "alambrepvc", n: "Alambre PVC", cats: ["Alambre"], re: /pvc/i, unidad: "kg", datos: [["Calibre", "8 y 11"], ["Color", "Varios"]] },
-      { id: "guaya", n: "Guaya", foto: F("guaya"), cats: ["Accesorios", "Alambre", "Cable"], re: /guaya/i, unidad: "metros", datos: [["Medida", '1/8"']] },
+      { id: "guaya", n: "Guaya", foto: F("p-guaya"), cats: ["Accesorios", "Alambre", "Cable"], re: /guaya/i, unidad: "metros", datos: [["Medida", '1/8"']] },
     ],
   },
   {

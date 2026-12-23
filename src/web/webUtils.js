@@ -14,15 +14,6 @@ export const mapaEmbed = (dir, ciudad = "Bogotá, Colombia") =>
 export const mapaRuta = (dir, ciudad = "Bogotá, Colombia") =>
   `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${dir}, ${ciudad}`)}`;
 
-// Foto de apoyo según la categoría (para el detalle de producto sin foto propia)
-export const fotoCategoria = cat => {
-  const c = String(cat || "").toLowerCase();
-  if (/poste|tubo|accesor/.test(c)) return "/web/img/tubos.jpg";
-  if (/eslabon|alambre|p[uú]as|concertina|cable|gavion/.test(c)) return "/web/img/malla.jpg";
-  if (/pvc/.test(c)) return "/web/img/hero-rollos.jpg";
-  return "/web/img/rollos.jpg";
-};
-
 // Nombre visible de una categoría del inventario (la clave guardada no cambia; igual que en el sistema)
 export const catNombre = c => ({ "Malla PVC": "Malla eslabonada recubierta en PVC" }[c] || c);
 
