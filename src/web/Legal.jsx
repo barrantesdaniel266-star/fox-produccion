@@ -132,7 +132,7 @@ function Terminos() {
       <p><b>Cómo reclamar.</b></p>
       <ul>
         <li>Presentar la factura de compra original.</li>
-        <li>Notificar la reclamación al correo mallasyalambresfox@gmail.com o al teléfono 310 754 1094 dentro del término de la garantía.</li>
+        <li>Notificar la reclamación al correo principal@telefoxsas.com o al teléfono 310 754 1094 dentro del término de la garantía.</li>
         <li>Entregar el producto para su revisión técnica.</li>
         <li>La empresa tendrá un plazo máximo de quince (15) días hábiles para responder a la solicitud, según lo dispuesto en la Ley 1480 de 2011.</li>
       </ul>

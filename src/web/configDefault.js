@@ -11,7 +11,7 @@ export const CONFIG_DEFAULT = {
   nosotros: "Somos fabricantes de malla eslabonada, malla PVC, postes y alambres, con producción propia y despacho en Bogotá. Te asesoramos para elegir el material correcto para tu proyecto, desde un lote hasta una obra industrial.",
   whatsapp: "",
   horario: "",
-  email: "",
+  email: "principal@telefoxsas.com",
   instagram: "",
   facebook: "",
   ciudad: "Bogotá, Colombia",

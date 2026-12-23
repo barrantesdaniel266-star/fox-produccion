@@ -21,7 +21,7 @@ export const negocio = () => ({
   "@context": "https://schema.org", "@type": "HardwareStore", "@id": SITIO + "/#negocio",
   name: CONFIG_DEFAULT.titulo, legalName: "TELEFOX S.A.S.", description: SEO_DESC, url: SITIO + "/",
   logo: SITIO + "/web/logo.png", image: [SITIO + "/web/img/hero-rollos.jpg", SITIO + "/web/img/operario.jpg"],
-  email: "mallasyalambresfox@gmail.com", telephone: "+573214240407", areaServed: { "@type": "Country", name: "Colombia" },
+  email: "principal@telefoxsas.com", telephone: "+573214240407", areaServed: { "@type": "Country", name: "Colombia" },
   address: { "@type": "PostalAddress", streetAddress: "Calle 12 # 15-87", addressLocality: "Bogotá", addressCountry: "CO" },
   department: [["Sede Centro", "Calle 12 # 15-87", "+573214240407"], ["Sede Santa Lucía", "Cra 22 # 44 Sur - 62", "+573107541094"]].map(([n, d, t]) => (
     { "@type": "HardwareStore", name: `${CONFIG_DEFAULT.titulo} - ${n}`, telephone: t, image: SITIO + "/web/img/hero-rollos.jpg", address: { "@type": "PostalAddress", streetAddress: d, addressLocality: "Bogotá", addressCountry: "CO" } })),
@@ -63,5 +63,5 @@ ${PREGUNTAS.map(([q, a]) => `### ${q}\n${a}`).join("\n\n")}
 ## Contacto
 - Sede Centro: Calle 12 # 15-87, Bogotá. Tel. 321 424 0407, 322 914 7720
 - Sede Santa Lucía: Cra 22 # 44 Sur - 62, Bogotá. Tel. 310 754 1094, 320 315 3731
-- Correo: mallasyalambresfox@gmail.com
+- Correo: principal@telefoxsas.com
 `;

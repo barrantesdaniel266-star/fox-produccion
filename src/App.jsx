@@ -64,7 +64,7 @@ const SEDES = ["Centro","Santa Lucia","La Granja"];
 // Datos de la empresa (para remisiones y cotizaciones)
 const EMPRESA = {
   nombre:"MALLAS & ALAMBRES FOX",
-  email:"mallasyalambresfox@gmail.com",
+  email:"principal@telefoxsas.com",
   sedes:[
     { id:"Centro",      nombre:"Sede Centro",       dir:"Calle 12 # 15-87",        tels:"321 424 0407 · 322 914 7720" },
     { id:"Santa Lucia", nombre:"Sede Santa Lucía",  dir:"Cra 22 # 44 Sur - 62", tels:"310 754 1094 · 320 315 3731" },

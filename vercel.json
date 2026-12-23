@@ -1,13 +1,3 @@
 {
-  "crons": [
-    {
-      "path": "/api/send-report",
-      "schedule": "0 20 * * 6"
-    },
-    {
-      "path": "/api/send-report",
-      "schedule": "0 21 * * 6"
-    }
-  ],
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }
