@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { COLORES_PVC, colorDe } from "./colores.js";
+import InventarioFiltros, { pasaFiltros } from "./InventarioFiltros.jsx";
 import { db, auth, googleProvider, microsoftProvider, mensajeError } from "./firebase.js";
 import ErrorBoundary from "./ErrorBoundary.jsx";
 import CompartirDoc from "./CompartirDoc.jsx";
@@ -2835,7 +2836,7 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
   const [q,setQ]=useState("");
   const [cat,setCat]=useState("Todas");
   const [estado,setEstado]=useState("todos"); // todos | bajo | agotado
-  const [color,setColorF]=useState("");
+  const [fil2,setFil2]=useState({});   // color, calibre, hueco…
   const fq=v=>{ const n=Number(v)||0; return Number.isInteger(n)?n:Math.round(n*10)/10; };
 
   // Fuente única de stock (catálogo importado + producción, neto de ventas)
@@ -2852,11 +2853,9 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
   const cats=["Todas",...INV_CATEGORIAS.filter(c=>all.some(p=>(p.categoria||"Otro")===c))];
 
   const hitInv=coincidencias(withTotal,CAMPOS_INV_X,q);
-  const colores=[...new Set(withTotal.filter(x=>cat==="Todas"||(x.p.categoria||"Otro")===cat).map(x=>colorDe(x.p)).filter(Boolean))].sort();
-  const colorSel=colores.includes(color)?color:"";
   const fil=withTotal
     .filter(x=>cat==="Todas"||(x.p.categoria||"Otro")===cat)
-    .filter(x=>!colorSel||colorDe(x.p)===colorSel)
+    .filter(x=>pasaFiltros(x.p,fil2))
     .filter(x=>estado==="todos"||x.est===estado)
     .filter(x=>!soloSinPrecio||sinPrecio(x.p))
     .filter(x=>!hitInv||hitInv.has(x))
@@ -2876,7 +2875,7 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
   return(
     <div>
       <div style={{display:"flex",gap:10,marginBottom:16,flexWrap:"wrap"}}>
-        <Kpi label="Productos" value={kpi.total} color="#1e293b" bg="#f8fafc" onClick={()=>{setEstado("todos");setCat("Todas");}} active={estado==="todos"&&cat==="Todas"}/>
+        <Kpi label="Productos" value={kpi.total} color="#1e293b" bg="#f8fafc" onClick={()=>{setEstado("todos");setCat("Todas");setFil2({});}} active={estado==="todos"&&cat==="Todas"}/>
         <Kpi label="En stock" value={kpi.ok} color="#15803d" bg="#f0fdf4" onClick={()=>setEstado(estado==="ok"?"todos":"ok")} active={estado==="ok"}/>
         <Kpi label="Bajo mínimo" value={kpi.bajo} color="#b45309" bg="#fffbeb" onClick={()=>setEstado(estado==="bajo"?"todos":"bajo")} active={estado==="bajo"}/>
         <Kpi label="Agotados" value={kpi.agotado} color="#dc2626" bg="#fef2f2" onClick={()=>setEstado(estado==="agotado"?"todos":"agotado")} active={estado==="agotado"}/>
@@ -2893,20 +2892,7 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
         {isG&&<button onClick={onNuevo} style={btnR}>+ Producto importado</button>}
         {isG&&onPublicar&&inventario.some(p=>!p.publicarWeb)&&<button onClick={()=>onPublicar(inventario.filter(p=>!p.publicarWeb))} style={{...btnS,fontWeight:700}}>🌐 Publicar todos en la web</button>}
       </div>
-      <div style={{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap"}}>
-        {cats.map(c=>(
-          <button key={c} onClick={()=>setCat(c)} style={{background:cat===c?"#1e293b":"#f8fafc",border:"1.5px solid",borderColor:cat===c?"#1e293b":"#e2e8f0",borderRadius:999,padding:"5px 14px",cursor:"pointer",fontSize:13,fontWeight:600,color:cat===c?"#fff":"#64748b"}}>{catLabel(c)}</button>
-        ))}
-      </div>
-
-      {colores.length>0&&(
-        <div style={{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap",alignItems:"center"}} role="group" aria-label="Color">
-          <span style={{fontSize:13,fontWeight:700,color:"#64748b"}}>Color</span>
-          {["",...colores].map(c=>(
-            <button key={c||"todos"} onClick={()=>setColorF(c)} aria-pressed={colorSel===c} style={{background:colorSel===c?"#1e293b":"#f8fafc",border:"1.5px solid",borderColor:colorSel===c?"#1e293b":"#e2e8f0",borderRadius:999,padding:"5px 14px",cursor:"pointer",fontSize:13,fontWeight:600,color:colorSel===c?"#fff":"#64748b"}}>{c||"Todos"}</button>
-          ))}
-        </div>
-      )}
+      <InventarioFiltros items={all} cats={cats} cat={cat} setCat={setCat} fil={fil2} setFil={setFil2} nombre={catLabel}/>
 
       {fil.length===0?(
         <div style={{background:"#fff",borderRadius:14,border:"1px solid #e2e8f0",textAlign:"center",padding:"56px 0",color:"#94a3b8",boxShadow:"0 1px 3px rgba(15,23,42,.08), 0 8px 20px -6px rgba(15,23,42,.22)"}}>
