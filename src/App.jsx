@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { COLORES_PVC, colorDe } from "./colores.js";
 import { db, auth, googleProvider, microsoftProvider, mensajeError } from "./firebase.js";
 import ErrorBoundary from "./ErrorBoundary.jsx";
 import CompartirDoc from "./CompartirDoc.jsx";
@@ -112,7 +113,7 @@ const OPC_CALIBRE_POSTE = ["14","16","18"];                                  // 
 const OPC_ABERTURA = ['1"','1 1/4"','1 1/2"','2"','2 1/4"','2 1/2"','3"'];   // hueco malla eslabonada
 const OPC_GROSOR   = ['1 1/2"','2"'];                                       // postes (pulgadas)
 const OPC_LARGO    = ["2.0","2.5","3.0"];                                   // metros (postes)
-const OPC_COLOR    = ["Verde","Negro","Blanco","Gris"];
+const OPC_COLOR    = COLORES_PVC.map(c=>c[0]);                              // lista única en colores.js
 const OPC_CAL_ONDULADA = ["8","10.5","12.5"];
 const HUECOS_ONDULADA  = {"8":['3/4"','1/4"','1"','1 1/2"','2"'],"10.5":['1/2"','1"','1 1/2"','2"'],"12.5":['1/2"','1"','1 1/2"','2"']};
 const OPC_CAL_PUAS = ["12.5","14.5","16.5"];
@@ -2834,6 +2835,7 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
   const [q,setQ]=useState("");
   const [cat,setCat]=useState("Todas");
   const [estado,setEstado]=useState("todos"); // todos | bajo | agotado
+  const [color,setColorF]=useState("");
   const fq=v=>{ const n=Number(v)||0; return Number.isInteger(n)?n:Math.round(n*10)/10; };
 
   // Fuente única de stock (catálogo importado + producción, neto de ventas)
@@ -2850,14 +2852,19 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
   const cats=["Todas",...INV_CATEGORIAS.filter(c=>all.some(p=>(p.categoria||"Otro")===c))];
 
   const hitInv=coincidencias(withTotal,CAMPOS_INV_X,q);
+  const colores=[...new Set(withTotal.filter(x=>cat==="Todas"||(x.p.categoria||"Otro")===cat).map(x=>colorDe(x.p)).filter(Boolean))].sort();
+  const colorSel=colores.includes(color)?color:"";
   const fil=withTotal
     .filter(x=>cat==="Todas"||(x.p.categoria||"Otro")===cat)
+    .filter(x=>!colorSel||colorDe(x.p)===colorSel)
     .filter(x=>estado==="todos"||x.est===estado)
     .filter(x=>!soloSinPrecio||sinPrecio(x.p))
     .filter(x=>!hitInv||hitInv.has(x))
-    .sort((a,b)=>invLabel(a.p).localeCompare(invLabel(b.p)));
+    .sort((a,b)=>(a.p.categoria||"Otro").localeCompare(b.p.categoria||"Otro")||colorDe(a.p).localeCompare(colorDe(b.p))||invLabel(a.p).localeCompare(invLabel(b.p)));
+  // Cada categoría que maneja colores se separa en un grupo por color.
+  const conColor=new Set(fil.filter(x=>colorDe(x.p)).map(x=>x.p.categoria||"Otro"));
   const grupos={};
-  fil.forEach(x=>{ const c=x.p.categoria||"Otro"; (grupos[c]=grupos[c]||[]).push(x); });
+  fil.forEach(x=>{ const c=x.p.categoria||"Otro"; const k=conColor.has(c)?c+"|"+(colorDe(x.p)||"Sin color"):c; (grupos[k]=grupos[k]||[]).push(x); });
 
   const Kpi=({label,value,color,bg,onClick,active})=>(
     <div onClick={onClick} style={{flex:1,minWidth:120,background:active?color:bg,border:`1.5px solid ${active?color:"#e2e8f0"}`,borderRadius:14,padding:"12px 14px",cursor:onClick?"pointer":"default"}}>
@@ -2892,6 +2899,15 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
         ))}
       </div>
 
+      {colores.length>0&&(
+        <div style={{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap",alignItems:"center"}} role="group" aria-label="Color">
+          <span style={{fontSize:13,fontWeight:700,color:"#64748b"}}>Color</span>
+          {["",...colores].map(c=>(
+            <button key={c||"todos"} onClick={()=>setColorF(c)} aria-pressed={colorSel===c} style={{background:colorSel===c?"#1e293b":"#f8fafc",border:"1.5px solid",borderColor:colorSel===c?"#1e293b":"#e2e8f0",borderRadius:999,padding:"5px 14px",cursor:"pointer",fontSize:13,fontWeight:600,color:colorSel===c?"#fff":"#64748b"}}>{c||"Todos"}</button>
+          ))}
+        </div>
+      )}
+
       {fil.length===0?(
         <div style={{background:"#fff",borderRadius:14,border:"1px solid #e2e8f0",textAlign:"center",padding:"56px 0",color:"#94a3b8",boxShadow:"0 1px 3px rgba(15,23,42,.08), 0 8px 20px -6px rgba(15,23,42,.22)"}}>
           <div style={{fontSize:34,marginBottom:10}}>📦</div>
@@ -2902,7 +2918,7 @@ function InventarioTab({inventario,orders=[],remisiones=[],lowStock,user,isG,can
           <div key={categoria} style={{marginBottom:18}}>
             <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
               <div style={{width:4,height:16,background:RED,borderRadius:2}}/>
-              <h3 style={{margin:0,fontSize:15,fontWeight:800,color:"#334155"}}>{catLabel(categoria)}</h3>
+              <h3 style={{margin:0,fontSize:15,fontWeight:800,color:"#334155"}}>{catLabel(categoria.split("|")[0])}{categoria.includes("|")?" · "+categoria.split("|")[1]:""}</h3>
               <span style={{fontSize:13,color:"#94a3b8"}}>({rows.length})</span>
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(320px,1fr))",gap:10}}>
@@ -2979,7 +2995,7 @@ function ProductoModal({prod,inventario=[],isG,onClose,onSave}){
   const [origen,setOrigen]=useState(prod?.origen||"importado");
   const [minimo,setMinimo]=useState(prod?.minimo!=null?String(prod.minimo):"");
   const [precioMin,setPrecioMin]=useState(prod?.precioMin!=null&&prod?.precioMin!==""?String(prod.precioMin):"");
-  const [publicarWeb,setPublicarWeb]=useState(!!prod?.publicarWeb);
+  const [publicarWeb,setPublicarWeb]=useState(prod?!!prod.publicarWeb:true);   // lo nuevo del inventario sale en la web
   const [precioWeb,setPrecioWeb]=useState(prod?.precioWeb!=null&&prod?.precioWeb!==""?String(prod.precioWeb):"");
   const [imagenWeb,setImagenWeb]=useState(prod?.imagenWeb||"");
   // Nombre/referencia opcional: si el producto viejo solo tenía nombre, lo conservamos
@@ -3036,7 +3052,7 @@ function ProductoModal({prod,inventario=[],isG,onClose,onSave}){
       {isG&&(
         <div style={{background:"#eff6ff",border:"1px solid #bfdbfe",borderRadius:10,padding:"10px 12px",marginBottom:6}}>
           <label style={{display:"flex",alignItems:"center",gap:8,fontWeight:700,fontSize:14,color:"#1e40af",marginBottom:6}}>
-            <input type="checkbox" checked={publicarWeb} onChange={e=>setPublicarWeb(e.target.checked)}/> 🌐 Publicar en la web (mallasfox.com)
+            <input type="checkbox" checked={publicarWeb} onChange={e=>setPublicarWeb(e.target.checked)}/> 🌐 Publicar en la web (telefoxsas.com)
           </label>
           {publicarWeb&&<>
             <Field label={`Precio público (por ${unidad}, IVA incluido) — vacío = «Precio por cotización»`}>

@@ -6,7 +6,7 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
 export default async function handler(req, res) {
-  res.setHeader('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=30');
+  res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
   try {
     if (!getApps().length) {
       initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });

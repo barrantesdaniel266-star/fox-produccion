@@ -1,5 +1,5 @@
-// Catálogo de la web: todas las referencias del inventario, con los datos en vivo encima cuando están publicadas.
-import { BASE } from "./catalogoBase.js";
+// Catálogo de la web: las referencias publicadas del inventario.
+import { colorDe } from "../colores.js";
 import { FAMILIAS, MM } from "./familias.js";
 
 const clave = n => String(n || "").replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim().toUpperCase();
@@ -13,7 +13,7 @@ export function ficha(p) {
   const alto = /^MALLA/.test(n) ? (n.match(/\* ?(\d+(?:[.,]\d+)?)(?: OSCURO)?$/) || [])[1] : null;
   const largo = (n.match(/\* ?(\d+) ?(?:MTS|M)\b/) || [])[1];
   const diam = (n.match(/ EN (\d+"(?:\d+\/\d+)?)/) || [])[1];
-  const color = p.color || (n.match(/PVC (.+)$/) || [])[1];
+  const color = colorDe(p);
   const huecoTxt = hueco && (hueco.includes("*") ? hueco.replace("*", " × ") + " cm" : hueco.replace(/(\d+)"(\d+\/\d+)/, '$1 $2"'));
   return [["Calibre", cal && num(cal)], ["Grosor del alambre", cal && MM[num(cal)] && `${String(MM[num(cal)]).replace(".", ",")} mm (BWG)`],
     ["Hueco", huecoTxt], ["Altura", alto && `${num(alto).replace(".", ",")} m`], ["Diámetro", diam], ["Largo", largo && `${largo} m`], ["Color", color && color.toLowerCase()]].filter(r => r[1]);
@@ -22,15 +22,8 @@ export function ficha(p) {
 export const tipoDe = p => FAMILIAS.flatMap(f => f.tipos).find(t => t.cats.includes(p.categoria) && (!t.re || t.re.test(p.nombre)) && (!t.no || !t.no.test(p.nombre)));
 export const fotoDe = p => p.imagen || tipoDe(p)?.foto || "";
 
-export function unir(vivos) {
-  const porNombre = new Map(vivos.map(p => [clave(p.nombre), p]));
-  const base = BASE.map((b, i) => {
-    const v = porNombre.get(clave(b.nombre));
-    if (v) porNombre.delete(clave(b.nombre));
-    return v || { id: "ref-" + i, ...b, calibre: "", medida: "", color: "", imagen: "", precio: null, disponibilidad: "consultar" };
-  });
-  return [...porNombre.values(), ...base];
-}
+// La web muestra únicamente lo publicado desde el inventario del sistema.
+export const unir = vivos => vivos;
 
 // Búsqueda por palabras: tolera tildes, coma o punto decimal y "cal 12,5".
 const plano = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()

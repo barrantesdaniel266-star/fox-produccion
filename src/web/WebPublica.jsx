@@ -75,7 +75,7 @@ export default function WebPublica() {
     document.head.appendChild(l);
   }, []);
 
-  // Inventario y contenido en vivo (la CDN lo refresca cada ~10 s)
+  // Inventario y contenido en vivo (la CDN lo refresca cada ~5 min, para no gastar la cuota de lecturas)
   useEffect(() => {
     let vivo = true;
     const cargar = async () => {
@@ -89,7 +89,7 @@ export default function WebPublica() {
       } catch { if (vivo) { setErrCat("Sin conexión con el catálogo. Escríbenos y te cotizamos."); setCargando(false); } }
     };
     cargar();
-    const t = setInterval(cargar, 30000);
+    const t = setInterval(cargar, 300000);
     return () => { vivo = false; clearInterval(t); };
   }, []);
 
@@ -144,7 +144,7 @@ export default function WebPublica() {
     const spec = ficha(p).filter(r => r[0] !== "Grosor del alambre");
     return (
       <li key={p.id} className="fila">
-        <span className="mini">{fotoDe(p) ? <img src={fotoDe(p)} alt="" width="72" height="54" loading="lazy" decoding="async" /> : <i />}</span>
+        <span className="mini">{p.imagen ? <img src={p.imagen} alt="" width="72" height="54" loading="lazy" decoding="async" /> : null}</span>
         <button className="nm" onClick={() => setProd(p)}>{p.nombre}<small>Ver ficha</small></button>
         <span className="specs">{spec.map(([k, v]) => <span key={k}><small>{k}</small>{v}</span>)}</span>
         <span className={"disp " + d.cls}>{d.t}{p.precio ? <b>{money(p.precio)} / {p.unidad}</b> : null}</span>

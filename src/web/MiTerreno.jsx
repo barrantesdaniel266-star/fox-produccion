@@ -8,7 +8,7 @@ const INICIO = [[90, 200], [710, 170], [730, 430], [70, 450]]; // sup. izq, sup.
 
 export default function MiTerreno({ onAgregar, onChat }) {
   const [p, setP] = useState(INICIO);
-  const [color, setColor] = useState("Verde");
+  const [color, setColor] = useState(COLORES_PVC[0][0]);
   const [foto, setFoto] = useState("");
   const [f, setF] = useState({ largo: "", alto: "", hueco: "", nota: "" });
   const svg = useRef(null), drag = useRef(null);

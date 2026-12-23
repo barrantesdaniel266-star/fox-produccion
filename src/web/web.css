@@ -475,3 +475,8 @@ html{scroll-behavior:smooth;scroll-padding-top:92px}
 @media(max-width:1000px){.fx .hero>.wrap{grid-template-columns:minmax(0,1fr)}.fx .logo3d{max-width:320px}}
 .fx .det-top.sin-gal{grid-template-columns:minmax(0,1fr)}
 .fx .tipos button{min-height:52px;padding:6px 16px}
+.fx .filas:not(.sin-mini) .mini:empty{display:block}
+.fx .gal-col{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fx .gal-col button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1.5px solid var(--line);border-radius:4px;background:#fff;color:var(--ink);font-weight:600;font-size:14px}
+.fx .gal-col button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.fx .gal-col i{width:18px;height:18px;border-radius:50%;border:1px solid #9aa0a6}

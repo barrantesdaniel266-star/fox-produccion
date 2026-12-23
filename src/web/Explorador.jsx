@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { FAMILIAS, FOTOS_CABLE, familiaDe } from "./familias.js";
+import { FAMILIAS, FOTOS_CABLE, COLORES_PVC, familiaDe } from "./familias.js";
+import { slugColor } from "../colores.js";
 import { ficha } from "./catalogo.js";
 import Configurador from "./Configurador.jsx";
 import MiTerreno from "./MiTerreno.jsx";
@@ -30,6 +31,17 @@ function Medida({ t, onAgregar, onChat }) {
 const deTipo = (t, productos) => productos.filter(p => (t.cats.includes(p.categoria) || (t.id === "accesorios" && familiaDe(p.categoria) === "otros"))
   && (!t.re || t.re.test(p.nombre)) && (!t.no || !t.no.test(p.nombre)));
 const cuantas = n => n ? `${n} referencia${n === 1 ? "" : "s"}` : "A pedido";
+
+// Malla en PVC: la misma foto, teñida en cada color que se maneja.
+function GaleriaPVC({ color, onColor }) {
+  const c = COLORES_PVC.find(x => x[0].toLowerCase() === color)?.[0] || COLORES_PVC[0][0];
+  return (
+    <div className="gal">
+      <img className="gal-gr" src={`/web/img/pvc/${slugColor(c)}.jpg`} alt={`Malla eslabonada en PVC color ${c.toLowerCase()}`} width="1200" height="900" decoding="async" />
+      <div className="gal-col" role="group" aria-label="Color de la malla">{COLORES_PVC.map(([n, hex]) => <button type="button" key={n} className={n === c ? "on" : ""} aria-pressed={n === c} onClick={() => onColor(n.toLowerCase())}><i style={{ background: hex }} />{n}</button>)}</div>
+    </div>
+  );
+}
 
 // Fotos del producto elegido: una grande y, si hay más, miniaturas para cambiarla.
 function Galeria({ t }) {
@@ -96,21 +108,21 @@ export default function Explorador({ sel, setSel, productos, fila, buscar, onAgr
           </div>
           <div className="detalle">
             <div className={"det-top" + (t.calc === "cable" ? " sin-gal" : "")}>
-              {t.calc !== "cable" && <Galeria key={t.id} t={t} />}
+              {t.id === "pvc" ? <GaleriaPVC color={fil.Color} onColor={c => setFil(x => ({ ...x, Color: c }))} /> : t.calc !== "cable" && <Galeria key={t.id} t={t} />}
               <div className="det-info">
                 <h3>{t.n}</h3>
                 <p>{f.intro}</p>
                 <dl>{t.datos.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
                 <div className="det-acts">
                   {!sinRefs && <button className="btn red" onClick={() => { setCalcular(!verCalc); if (sel.calc) setSel({ f: f.k, t: t.id }); }} aria-expanded={verCalc}>{verCalc ? "Ocultar calculadora" : "Calcular mi medida"}</button>}
-                  <button className="btn line" onClick={() => onChat(`Quiero información de: ${t.n}`)}>Preguntar a un asesor</button>
+                  <button className="btn line" onClick={() => onChat(`Quiero información de: ${t.n}${t.id === "pvc" && fil.Color ? `, color ${fil.Color}` : ""}`)}>Preguntar a un asesor</button>
                 </div>
               </div>
             </div>
             {verCalc && <div className="calc-panel">{calculadora}</div>}
             {stock.length > 0 && (<>
               <h4 className="refs-t" aria-live="polite">{cuantas(vistos.length)}</h4>
-              {grupos.map(([k, ops]) => <div key={k} className="filtro" role="group" aria-label={k}><span>{k}</span>{ops.map(o => <button key={o} className={fil[k] === o ? "on" : ""} aria-pressed={fil[k] === o} onClick={() => setFil(x => ({ ...x, [k]: x[k] === o ? "" : o }))}>{o}</button>)}</div>)}
+              {grupos.filter(([k]) => !(t.id === "pvc" && k === "Color")).map(([k, ops]) => <div key={k} className="filtro" role="group" aria-label={k}><span>{k}</span>{ops.map(o => <button key={o} className={fil[k] === o ? "on" : ""} aria-pressed={fil[k] === o} onClick={() => setFil(x => ({ ...x, [k]: x[k] === o ? "" : o }))}>{o}</button>)}</div>)}
               <ul className="filas sin-mini">{vistos.slice(0, todos ? 200 : 10).map(fila)}</ul>
               {!todos && vistos.length > 10 && <button className="btn line" onClick={() => setTodos(true)}>Ver las {vistos.length} referencias</button>}
             </>)}

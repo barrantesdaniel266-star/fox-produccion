@@ -11,7 +11,7 @@ export const SEO_DESC = "Fábrica en Bogotá de malla eslabonada, malla en PVC a
 export const PREGUNTAS = [
   ["¿Dónde queda Mallas y Alambres Fox?", "En Bogotá, con dos sedes: Centro, en la Calle 12 # 15-87, y Santa Lucía, en la Cra 22 # 44 Sur - 62."],
   ["¿Fabrican la malla o solo la venden?", "Somos fabricantes. La malla eslabonada se teje en nuestra propia planta, en el hueco, calibre y altura que necesite el proyecto."],
-  ["¿Manejan malla eslabonada en PVC?", "Sí. La malla en PVC se fabrica a pedido, en verde, negro, blanco o gris."],
+  ["¿Manejan malla eslabonada en PVC?", "Sí. La malla en PVC se fabrica a pedido, en verde militar, verde claro, verde oscuro, azul, agua marina, amarillo, naranja, rojo, negro, blanco o gris."],
   ["¿Qué significa el calibre de una malla?", "Es el grosor del alambre. Funciona al revés: un calibre 8 es más grueso que un calibre 14."],
   ["¿Cómo cotizo un cerramiento?", "Indique los metros a cercar y la altura en el armador de cercas de la web, o escríbanos por WhatsApp o por el chat. Un asesor confirma precio, disponibilidad y transporte."],
   ["¿Qué garantía tienen los productos?", "Cubre defectos de fabricación, fallas en la galvanización, deterioro prematuro del alambre y defectos en el trenzado, según las políticas de garantía publicadas en los términos y condiciones."],
