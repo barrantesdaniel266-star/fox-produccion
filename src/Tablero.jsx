@@ -1,7 +1,7 @@
 // Tablero de indicadores de Fox, con los datos que ya carga el sistema (órdenes, remisiones, inventario, movimientos, chat web).
 // Cada rol ve solo lo que le corresponde, igual que en el resto del sistema:
 //   gerencia  → todo
-//   vendedora → ventas, cartera, producción, inventario y chat web
+//   vendedora → SUS ventas, cotizaciones y cartera; producción, inventario y chat web
 //   logistica → producción, movimientos e inventario (sin dinero)
 //   viewer    → pantalla general en unidades (sin dinero)
 // Las funciones del sistema llegan por la prop `H` (así este archivo no importa de App.jsx y no hay ciclos).
@@ -166,7 +166,7 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
   const isG = rol === "gerencia";
   const verDinero = isG || rol === "vendedora";
   const verWeb = verDinero;
-  const [dias, setDias] = useState(30);
+  const [dias, setDias] = useState(365);   // 12 meses: las ventas se ven por mes desde que se entra
   const [sede, setSede] = useState("");
 
   // Inventario completo: lo cargado a mano más lo producido, neto de lo vendido desde stock
@@ -178,10 +178,13 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
   const sedeDe = d => (SEDES.includes(d.sede) ? d.sede : "Centro");
   const deSede = d => !sede || sedeDe(d) === sede;
 
+  // Gerencia ve las ventas de todos; una vendedora, solo las suyas.
+  const mios = useMemo(() => rol !== "vendedora" ? remisiones : remisiones.filter(d => d.creadoPor === user.username || (d.atendioNombre || d.creadoPorNombre) === user.name), [remisiones, rol, user.username, user.name]);
+
   // ── Ventas (remisiones y cotizaciones) ──
   const r = useMemo(() => {
-    const ventas = remisiones.filter(d => esRemision(d) && enPeriodo(tsDe(d)) && deSede(d));
-    const cots = remisiones.filter(d => esCotizacion(d) && enPeriodo(tsDe(d)) && deSede(d));
+    const ventas = mios.filter(d => esRemision(d) && enPeriodo(tsDe(d)) && deSede(d));
+    const cots = mios.filter(d => esCotizacion(d) && enPeriodo(tsDe(d)) && deSede(d));
     const catDe = Object.fromEntries(inventario.map(p => [p.id, p.categoria || "Otros"]));
     const porProd = {}, porCat = {}, porVend = {};
     let total = 0, base = 0;
@@ -202,15 +205,18 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
       const en = ventas.filter(d => tsDe(d) >= b.ini && tsDe(d) < b.fin);
       return { k: b.ini, et: b.et, largo: b.largo, v: en.reduce((a, d) => a + valorDoc(d), 0), n: en.length, det: `${en.length} venta${en.length === 1 ? "" : "s"}` };
     });
-    const conCartera = remisiones.filter(d => esRemision(d) && Number(d.saldo) > 0 && deSede(d));
+    const conCartera = mios.filter(d => esRemision(d) && Number(d.saldo) > 0 && deSede(d));
     const cartera = conCartera.reduce((a, d) => a + Number(d.saldo), 0);
     const carteraCli = {};
     conCartera.forEach(d => { const k = d.cliente?.nombre || "Sin nombre"; carteraCli[k] = (carteraCli[k] || 0) + Number(d.saldo); });
     // Diagnóstico: remisiones que existen pero no entran en el período, o sin fecha legible
-    const todasRem = remisiones.filter(d => esRemision(d) && deSede(d));
+    const todasRem = mios.filter(d => esRemision(d) && deSede(d));
     const sinFecha = todasRem.filter(d => !tsDe(d)).length;
     const ultimaRem = Math.max(0, ...todasRem.map(tsDe));
+    const porMes = {};
+    todasRem.forEach(d => { const t = tsDe(d); if (!t) return; const f = new Date(t), k = f.getFullYear() * 12 + f.getMonth(); porMes[k] = porMes[k] || { et: f.toLocaleDateString("es-CO", { month: "long", year: "numeric" }), n: 0, v: 0, s: 0 }; porMes[k].n++; porMes[k].v += valorDoc(d); porMes[k].s += Number(d.saldo) || 0; });
     return {
+      meses: Object.keys(porMes).sort((a, b) => b - a).map(k => porMes[k]),
       nRemTotal: todasRem.length, sinFecha, ultimaRem,
       ventas, cots, total, base, serie, cartera, nCartera: conCartera.length,
       cotConvertidas: cots.filter(d => d.convertidaA).length,
@@ -219,7 +225,7 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
       vend: Object.entries(porVend).map(([k, x]) => ({ k, v: x.v, det: `${x.n} venta${x.n === 1 ? "" : "s"}` })).sort((a, b) => b.v - a.v),
       carteraCli: Object.entries(carteraCli).map(([k, v]) => ({ k, v })).sort((a, b) => b.v - a.v),
     };
-  }, [remisiones, inventario, desde, sede]);
+  }, [mios, inventario, desde, sede]);
 
   // ── Producción (órdenes por máquina) ──
   const pr = useMemo(() => {
@@ -308,7 +314,7 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
   const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12, marginBottom: 12 };
   const grid2 = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 420px), 1fr))", gap: 12, marginBottom: 12 };
   const h2 = { fontSize: 13, letterSpacing: ".04em", textTransform: "uppercase", color: C.sec, margin: "18px 0 8px", fontWeight: 800 };
-  const subtitulo = isG ? "Ventas, cartera, producción, inventario y chat web" : rol === "vendedora" ? "Ventas, cartera, producción e inventario" : "Producción, movimientos e inventario";
+  const subtitulo = isG ? "Ventas, cartera, producción, inventario y chat web" : rol === "vendedora" ? "Tus ventas y cartera, producción e inventario" : "Producción, movimientos e inventario";
 
   return (
     <div>
@@ -340,10 +346,15 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
           </div>
         )}
         <div style={grid}>
-          <Tile t="Ventas (remisiones)" v={cop(r.total)} nota={`${r.ventas.length} venta${r.ventas.length === 1 ? "" : "s"} (remisión${r.ventas.length === 1 ? "" : "es"})`} />
+          <Tile t="Ventas (remisiones)" v={cop(r.total)} nota={`${r.ventas.length} venta${r.ventas.length === 1 ? "" : "s"} (${r.ventas.length === 1 ? "remisión" : "remisiones"})`} />
           <Tile t="Ticket promedio" v={cop(r.ventas.length ? r.total / r.ventas.length : 0)} />
-          <Tile t="Por cobrar (cartera)" v={cop(r.cartera)} nota={`${r.nCartera} remisión${r.nCartera === 1 ? "" : "es"} con saldo`} alerta={r.cartera > 0} />
+          <Tile t="Por cobrar (cartera)" v={cop(r.cartera)} nota={`${r.nCartera} ${r.nCartera === 1 ? "remisión" : "remisiones"} con saldo`} alerta={r.cartera > 0} />
           <Tile t="Cotizaciones" v={num(r.cots.length)} nota={`${r.cotConvertidas} convertida${r.cotConvertidas === 1 ? "" : "s"} en remisión (${pct(r.cotConvertidas, r.cots.length)})`} />
+        </div>
+        <div style={{ marginBottom: 12 }}>
+          <Panel t="Ventas por mes" sub={isG ? "Todo el historial de remisiones" : "Todo el historial de tus remisiones"} archivo="ventas-por-mes">
+            <Tabla cols={["Mes", "Remisiones", "Vendido", "Por cobrar"]} filas={r.meses.map(m => [m.et, m.n, cop(m.v), cop(m.s)])} />
+          </Panel>
         </div>
         <div style={grid2}>
           <Panel t="Ventas en el tiempo" sub="Total de ventas (remisiones)" ancho={2} archivo="ventas-en-el-tiempo"
