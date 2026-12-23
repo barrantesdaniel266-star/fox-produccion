@@ -6,6 +6,7 @@
 //   viewer    → pantalla general en unidades (sin dinero)
 // Las funciones del sistema llegan por la prop `H` (así este archivo no importa de App.jsx y no hay ciclos).
 import React, { useState, useMemo } from "react";
+import { ventasDeOrdenes } from "./ventasOrdenes.js";
 
 const DIA = 864e5;
 const C = { marca: "#E8262A", texto: "#1a1a1a", sec: "#64748b", borde: "#e2e8f0", fondo: "#fff", suave: "#f1f5f9", rejilla: "#eef1f5", alerta: "#b91c1c" };
@@ -179,7 +180,11 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
   const deSede = d => !sede || sedeDe(d) === sede;
 
   // Gerencia ve las ventas de todos; una vendedora, solo las suyas.
-  const mios = useMemo(() => rol !== "vendedora" ? remisiones : remisiones.filter(d => d.creadoPor === user.username || (d.atendioNombre || d.creadoPorNombre) === user.name), [remisiones, rol, user.username, user.name]);
+  // Ventas = remisiones + órdenes de producción de clientes que no salieron en una remisión.
+  const mios = useMemo(() => {
+    const todos = [...remisiones, ...ventasDeOrdenes(orders, remisiones, normalizeItems, H.labelProducto)];
+    return rol !== "vendedora" ? todos : todos.filter(d => d.creadoPor === user.username || (d.atendioNombre || d.creadoPorNombre) === user.name);
+  }, [orders, remisiones, rol, user.username, user.name]);
 
   // ── Ventas (remisiones y cotizaciones) ──
   const r = useMemo(() => {
@@ -214,9 +219,10 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
     const sinFecha = todasRem.filter(d => !tsDe(d)).length;
     const ultimaRem = Math.max(0, ...todasRem.map(tsDe));
     const porMes = {};
-    todasRem.forEach(d => { const t = tsDe(d); if (!t) return; const f = new Date(t), k = f.getFullYear() * 12 + f.getMonth(); porMes[k] = porMes[k] || { et: f.toLocaleDateString("es-CO", { month: "long", year: "numeric" }), n: 0, v: 0, s: 0 }; porMes[k].n++; porMes[k].v += valorDoc(d); porMes[k].s += Number(d.saldo) || 0; });
+    todasRem.forEach(d => { const t = tsDe(d); if (!t) return; const f = new Date(t), k = f.getFullYear() * 12 + f.getMonth(); porMes[k] = porMes[k] || { et: f.toLocaleDateString("es-CO", { month: "long", year: "numeric" }), n: 0, v: 0, s: 0 }; porMes[k].n++; if (d.sinPrecio) porMes[k].x = (porMes[k].x || 0) + 1; porMes[k].v += valorDoc(d); porMes[k].s += Number(d.saldo) || 0; });
     return {
       meses: Object.keys(porMes).sort((a, b) => b - a).map(k => porMes[k]),
+      sinPrecio: ventas.filter(d => d.sinPrecio).length, conValor: ventas.filter(d => valorDoc(d) > 0).length,
       nRemTotal: todasRem.length, sinFecha, ultimaRem,
       ventas, cots, total, base, serie, cartera, nCartera: conCartera.length,
       cotConvertidas: cots.filter(d => d.convertidaA).length,
@@ -346,19 +352,19 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
           </div>
         )}
         <div style={grid}>
-          <Tile t="Ventas (remisiones)" v={cop(r.total)} nota={`${r.ventas.length} venta${r.ventas.length === 1 ? "" : "s"} (${r.ventas.length === 1 ? "remisión" : "remisiones"})`} />
-          <Tile t="Ticket promedio" v={cop(r.ventas.length ? r.total / r.ventas.length : 0)} />
+          <Tile t="Ventas" v={cop(r.total)} nota={`${num(r.ventas.length)} venta${r.ventas.length === 1 ? "" : "s"} (remisiones y órdenes)${r.sinPrecio ? `, ${num(r.sinPrecio)} sin precio completo` : ""}`} alerta={r.sinPrecio > 0} />
+          <Tile t="Ticket promedio" v={cop(r.conValor ? r.total / r.conValor : 0)} nota="Sobre las ventas con precio" />
           <Tile t="Por cobrar (cartera)" v={cop(r.cartera)} nota={`${r.nCartera} ${r.nCartera === 1 ? "remisión" : "remisiones"} con saldo`} alerta={r.cartera > 0} />
           <Tile t="Cotizaciones" v={num(r.cots.length)} nota={`${r.cotConvertidas} convertida${r.cotConvertidas === 1 ? "" : "s"} en remisión (${pct(r.cotConvertidas, r.cots.length)})`} />
         </div>
         <div style={{ marginBottom: 12 }}>
-          <Panel t="Ventas por mes" sub={isG ? "Todo el historial de remisiones" : "Todo el historial de tus remisiones"} archivo="ventas-por-mes">
-            <Tabla cols={["Mes", "Remisiones", "Vendido", "Por cobrar"]} filas={r.meses.map(m => [m.et, m.n, cop(m.v), cop(m.s)])} />
+          <Panel t="Ventas por mes" sub={isG ? "Todo el historial: remisiones y órdenes de producción" : "Todo el historial de tus ventas"} archivo="ventas-por-mes">
+            <Tabla cols={["Mes", "Ventas", "Vendido", "Sin precio", "Por cobrar"]} filas={r.meses.map(m => [m.et, m.n, cop(m.v), m.x || 0, cop(m.s)])} />
           </Panel>
         </div>
         <div style={grid2}>
-          <Panel t="Ventas en el tiempo" sub="Total de ventas (remisiones)" ancho={2} archivo="ventas-en-el-tiempo"
-            tabla={{ cols: ["Período", "Ventas (remisiones)", "Valor"], filas: r.serie.map(s => [s.largo, s.n, s.v]) }}>
+          <Panel t="Ventas en el tiempo" sub="Remisiones y órdenes de producción" ancho={2} archivo="ventas-en-el-tiempo"
+            tabla={{ cols: ["Período", "Ventas", "Valor"], filas: r.serie.map(s => [s.largo, s.n, s.v]) }}>
             <Columnas serie={r.serie} fmt={cop} fmtEje={pesosCorto} />
           </Panel>
           <Panel t="Ventas por quien atendió" archivo="ventas-por-vendedor" tabla={{ cols: ["Atendió", "Valor"], filas: r.vend.map(x => [x.k, x.v]) }}>
@@ -374,7 +380,7 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
             {r.carteraCli.length ? <Barras filas={r.carteraCli} fmt={pesosCorto} max={8} /> : <Vacio t="Ningún cliente tiene saldo pendiente." />}
           </Panel>
         </div>
-      </> : <div style={grid}><Tile t="Ventas (remisiones) registradas" v={num(r.ventas.length)} /></div>}
+      </> : <div style={grid}><Tile t="Ventas registradas" v={num(r.ventas.length)} /></div>}
 
       {/* ── Producción ── */}
       <div style={h2}>Producción · {nombrePeriodo}</div>
@@ -427,7 +433,7 @@ export default function Tablero({ user, orders = [], remisiones = [], inventario
 
       <div style={{ fontSize: 12, color: C.sec, margin: "8px 2px 0" }}>
         Pasa el mouse sobre una barra para ver el detalle. «Ver tabla» muestra los números y «CSV» los descarga para abrirlos en Excel o Power BI.
-        Las ventas suman el total de las remisiones (ya con retenciones); las cotizaciones no cuentan como venta.
+        Las ventas suman las remisiones (ya con retenciones) y las órdenes de producción de clientes; las cotizaciones no cuentan como venta. En una orden, un precio de ítem de $60.000 o más por m² (o $100.000 por unidad) se toma como total del ítem.
       </div>
     </div>
   );
