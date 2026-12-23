@@ -3,7 +3,6 @@ import { CALIBRES, HUECOS, MM } from "./familias.js";
 
 const pulgadas = h => h.replace('"', "").split(" ").reduce((s, p) => s + (p.includes("/") ? p.split("/")[0] / p.split("/")[1] : +p), 0);
 const PX = 2.2; // píxeles por milímetro en la muestra
-const uso = c => +c <= 10 ? "Cerramientos industriales y zonas de alta exigencia." : +c <= 12.5 ? "Lotes, canchas, bodegas y conjuntos." : "Divisiones livianas, jardines y usos residenciales.";
 
 export default function Calibres({ onCotizar }) {
   const [c, setC] = useState("12.5");
@@ -38,10 +37,9 @@ export default function Calibres({ onCotizar }) {
                 <div><dt>Grosor del alambre</dt><dd>{String(d).replace(".", ",")} mm</dd></div>
                 <div><dt>Peso teórico con hueco {h}</dt><dd>{peso.toFixed(1).replace(".", ",")} kg/m²</dd></div>
               </dl>
-              <p>{uso(c)}</p>
               <fieldset className="ops"><legend>Hueco</legend><div>{HUECOS.map(x => <button type="button" key={x} className={x === h ? "on" : ""} aria-pressed={x === h} onClick={() => setH(x)}>{x}</button>)}</div></fieldset>
               <button className="btn red" onClick={() => onCotizar(`Quiero cotizar malla eslabonada calibre ${c}, hueco ${h}.`)}>Cotizar esta malla</button>
-              <p className="chico">Valores de referencia (norma BWG). La recomendación de uso es orientativa; un asesor la confirma para tu proyecto.</p>
+              <p className="chico">Valores de referencia (norma BWG). Un asesor confirma la malla para tu proyecto.</p>
             </div>
           </div>
         </div>

@@ -1,41 +1,32 @@
-import React, { useEffect, useRef, useState } from "react";
-import { reducido } from "./motion.jsx";
+import React, { useRef, useState } from "react";
+import FondoMalla from "./FondoMalla.jsx";
 import { ES_NAVIDAD, Nieve, Gorro } from "./Navidad.jsx";
 
-// Portada: bloque rojo de marca con el titular y, al lado, la foto de la planta.
-export function Portada({ titulo, texto, onArmar, onVer }) {
-  return (
-    <section className="hero" id="inicio">
-      {ES_NAVIDAD && <Nieve />}
-      <div className="hero-txt">
-        <h1>{titulo}</h1>
-        <p>{texto}</p>
-        <div className="ctas">
-          <button type="button" className="btn blanco" onClick={onVer}>Ver productos</button>
-          <button type="button" className="btn claro" onClick={onArmar}>Calcular mi cerca</button>
-        </div>
-      </div>
-      <img className="hero-foto" src="/web/img/cat/planta-maquina.jpg" alt="Operario tejiendo malla eslabonada en la planta de Fox" width="1200" height="900" fetchpriority="high" />
-    </section>
-  );
-}
-
-// Logo 3D: se reproduce al entrar en pantalla y queda quieto; se repite al pasar el puntero o tocar.
-export function Logo3D() {
+export function Portada({ titulo, texto, onArmar, onVer, waHref }) {
   const v = useRef(null);
   const [quieto, setQuieto] = useState(false);
-  const repetir = () => { const x = v.current; if (x && (x.ended || x.paused)) x.play().catch(() => setQuieto(true)); };
-  useEffect(() => {
-    if (reducido() || typeof IntersectionObserver === "undefined") { setQuieto(true); return; }
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); repetir(); } }, { threshold: 0.4 });
-    io.observe(v.current);
-    return () => io.disconnect();
-  }, []);
+  const repetir = () => { const x = v.current; if (x?.ended) x.play(); };
   return (
-    <div className="logo3d">
-      <video ref={v} onPlay={() => setQuieto(false)} onEnded={() => setQuieto(true)} className="hero-logo" src="/web/logo-3d.mp4" poster="/web/logo-3d.jpg" width="720" height="720" preload="none" muted playsInline onPointerEnter={repetir} onClick={repetir} aria-label="Logo de Mallas y Alambres Fox en 3D" />
-      {ES_NAVIDAD && quieto && <Gorro />}
-    </div>
+    <section className="hero" id="inicio">
+      <FondoMalla />
+      {ES_NAVIDAD && <Nieve />}
+      <div className="wrap">
+        <div className="hero-txt">
+          <h1>{titulo}</h1>
+          <p>{texto}</p>
+          <div className="ctas">
+            <button className="btn red" onClick={onVer}>Ver productos</button>
+            <button className="btn claro" onClick={onArmar}>Calcular mi cerca</button>
+            {waHref && <a className="btn claro" href={waHref} target="_blank" rel="noreferrer">WhatsApp</a>}
+          </div>
+        </div>
+        {/* Logo 3D: se reproduce una vez y queda quieto; se repite al pasar el puntero o tocar. */}
+        <div className="logo3d">
+        <video ref={v} onPlay={() => setQuieto(false)} onEnded={() => setQuieto(true)} onSuspend={e => { if (e.target.paused) setQuieto(true); }} className="hero-logo" src="/web/logo-3d.mp4" poster="/web/logo-3d.jpg" width="720" height="720" autoPlay muted playsInline onPointerEnter={repetir} onClick={repetir} aria-label="Logo de Mallas y Alambres Fox en 3D" />
+        {ES_NAVIDAD && quieto && <Gorro />}
+        </div>
+      </div>
+    </section>
   );
 }
 

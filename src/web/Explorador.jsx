@@ -68,7 +68,7 @@ export default function Explorador({ sel, setSel, productos, fila, buscar, onAgr
         <div className="ex-cab">
           <h2 className="h2">Busca tu producto</h2>
           <div className="buscador">
-            <input className="inp" type="search" name="q" value={q} onChange={e => setQ(e.target.value)} placeholder="Ej.: malla cal 12,5, tubo 2, púas…" aria-label="Buscar productos" autoComplete="off" />
+            <input className="inp" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Escribe: malla cal 12,5 · tubo 2 · púas" aria-label="Buscar productos" autoComplete="off" />
           </div>
         </div>
         <div className="sugeridas">{["malla cal 12,5", "malla importada", "tubo cal 16", "poste", "púas", "concertina", "gavión", "PVC verde"].map(x => <button key={x} className={q === x ? "on" : ""} onClick={() => setQ(q === x ? "" : x)}>{x}</button>)}</div>
@@ -90,14 +90,13 @@ export default function Explorador({ sel, setSel, productos, fila, buscar, onAgr
           <div className="tipos" role="group" aria-label={`Productos de ${f.n}`}>
             {f.tipos.map(x => (
               <button key={x.id} className={x.id === t.id ? "on" : ""} aria-pressed={x.id === t.id} onClick={() => elegir(f.k, x.id)}>
-                {x.foto ? <img src={x.foto} alt="" width="56" height="42" loading="lazy" /> : <i />}
-                <span><b>{x.n}</b><small>{cuantas(deTipo(x, productos).length)}</small></span>
+                                <span><b>{x.n}</b><small>{cuantas(deTipo(x, productos).length)}</small></span>
               </button>
             ))}
           </div>
           <div className="detalle">
-            <div className="det-top">
-              <Galeria key={t.id} t={t} />
+            <div className={"det-top" + (t.calc === "cable" ? " sin-gal" : "")}>
+              {t.calc !== "cable" && <Galeria key={t.id} t={t} />}
               <div className="det-info">
                 <h3>{t.n}</h3>
                 <p>{f.intro}</p>
